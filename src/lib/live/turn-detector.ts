@@ -248,7 +248,11 @@ export function evaluateSemanticCheckpoint(params: {
     cleaned.includes("?") || QUESTION_START_REGEX.test(cleaned);
 
   if (params.isFinal) {
-    if (words.length >= 3 || contentWords.length >= 2) {
+    if (
+      words.length >= 3 ||
+      contentWords.length >= 2 ||
+      (looksLikeQuestion && words.length >= 2)
+    ) {
       return {
         shouldTrigger: true,
         stage: "stage_b_final",

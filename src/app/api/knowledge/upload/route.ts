@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { chunkText } from "@/lib/knowledge/chunker";
-import { parseUploadedDocument } from "@/lib/knowledge/parser";
+import { parseUploadedDocument, validateUploadFile } from "@/lib/knowledge/parser";
 import { generateEmbeddingIfAvailable } from "@/lib/knowledge/retriever";
 import { invalidateProfileCaches } from "@/lib/live/context-cache";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -65,6 +65,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Profile not found." }, { status: 404 });
   }
 
+  try {
+    validateUploadFile(file.name, file.size);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Invalid upload file." },
+      { status: 400 }
+    );
+  }
+
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 
@@ -102,22 +111,34 @@ export async function POST(request: Request) {
 
   try {
     const chunks = chunkText(parsedDoc.text);
-    const chunkRows = [];
+    const chunkRows: Array<{
+      user_id: string;
+      profile_id: string;
+      document_id: string;
+      chunk_index: number;
+      content: string;
+      token_estimate: number;
+      embedding: number[] | null;
+    }> = [];
 
-    for (const chunk of chunks) {
-      const embedding = await generateEmbeddingIfAvailable(
-        supabase,
-        user.id,
-        chunk.content
+    const EMBEDDING_BATCH_SIZE = 5;
+    for (let i = 0; i < chunks.length; i += EMBEDDING_BATCH_SIZE) {
+      const batch = chunks.slice(i, i + EMBEDDING_BATCH_SIZE);
+      const embeddings = await Promise.all(
+        batch.map((chunk) =>
+          generateEmbeddingIfAvailable(supabase, user.id, chunk.content)
+        )
       );
-      chunkRows.push({
-        user_id: user.id,
-        profile_id: profileId,
-        document_id: docRow.id,
-        chunk_index: chunk.index,
-        content: chunk.content,
-        token_estimate: chunk.tokenEstimate,
-        embedding,
+      batch.forEach((chunk, idx) => {
+        chunkRows.push({
+          user_id: user.id,
+          profile_id: profileId,
+          document_id: docRow.id,
+          chunk_index: chunk.index,
+          content: chunk.content,
+          token_estimate: chunk.tokenEstimate,
+          embedding: embeddings[idx],
+        });
       });
     }
 

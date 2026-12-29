@@ -50,6 +50,37 @@ export function detectProviderFromKey(apiKey: string): DetectedProviderResult | 
   return null;
 }
 
+function isBlockedInternalHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    lower === "0.0.0.0" ||
+    lower === "::" ||
+    lower === "metadata.google.internal" ||
+    lower.endsWith(".internal")
+  ) {
+    return true;
+  }
+  // IPv4 private / link-local ranges (excluding 127.0.0.1 which is explicitly allowed for local Ollama/vLLM)
+  const ipv4Match = lower.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (
+      a === 10 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return true;
+    }
+  }
+  // IPv6 link-local / unique-local
+  if (lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) {
+    return true;
+  }
+  return false;
+}
+
 export function validateCustomBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, "");
   if (!trimmed) {
@@ -67,6 +98,9 @@ export function validateCustomBaseUrl(rawUrl: string): string {
     parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
   if (parsed.protocol !== "https:" && !(isLocal && parsed.protocol === "http:")) {
     throw new Error("Custom endpoint error: Endpoint URL must use HTTPS.");
+  }
+  if (!isLocal && isBlockedInternalHost(parsed.hostname)) {
+    throw new Error("Custom endpoint error: Private or link-local network addresses are not allowed.");
   }
   if (parsed.username || parsed.password) {
     throw new Error("Custom endpoint error: URL must not contain embedded credentials.");

@@ -159,4 +159,23 @@ describe("Semantic Checkpoints & Instant Response Preview", () => {
       })
     ).toBe(false);
   });
+
+  it("triggers Stage B on short 2-word final questions while ignoring 1-word fillers", () => {
+    const shortQuestion = evaluateSemanticCheckpoint({
+      text: "What's next?",
+      isFinal: true,
+      stageADraftedForUtterance: false,
+      lastDraftInput: "",
+    });
+    expect(shortQuestion.shouldTrigger).toBe(true);
+    expect(shortQuestion.stage).toBe("stage_b_final");
+
+    const singleFiller = evaluateSemanticCheckpoint({
+      text: "okay",
+      isFinal: true,
+      stageADraftedForUtterance: false,
+      lastDraftInput: "",
+    });
+    expect(singleFiller.shouldTrigger).toBe(false);
+  });
 });

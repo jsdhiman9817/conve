@@ -15,11 +15,13 @@ class PcmCaptureWorkletProcessor extends AudioWorkletProcessor {
 
     const ratio = sampleRate / 16000;
     let sumSquares = 0;
+    let sampleCount = 0;
 
     if (ratio <= 1.01) {
       for (let i = 0; i < channelData.length; i++) {
         const sample = Math.max(-1, Math.min(1, channelData[i]));
         sumSquares += sample * sample;
+        sampleCount++;
         this._buffer.push(sample);
       }
     } else {
@@ -35,11 +37,12 @@ class PcmCaptureWorkletProcessor extends AudioWorkletProcessor {
         const avg = count > 0 ? acc / count : channelData[start];
         const clamped = Math.max(-1, Math.min(1, avg));
         sumSquares += clamped * clamped;
+        sampleCount++;
         this._buffer.push(clamped);
       }
     }
 
-    const rms = Math.sqrt(sumSquares / channelData.length);
+    const rms = Math.sqrt(sumSquares / Math.max(1, sampleCount));
     this._framesSinceLevel++;
 
     if (this._buffer.length >= this._targetChunkSamples) {

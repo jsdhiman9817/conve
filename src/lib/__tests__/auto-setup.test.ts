@@ -27,6 +27,12 @@ describe("Automatic AI Provider Setup", () => {
       "http://localhost:11434/v1"
     );
     expect(() => validateCustomBaseUrl("http://example.com/v1")).toThrow(/HTTPS/);
+    expect(() => validateCustomBaseUrl("https://169.254.169.254/latest")).toThrow(
+      /Private or link-local/
+    );
+    expect(() => validateCustomBaseUrl("https://10.0.0.1/v1")).toThrow(
+      /Private or link-local/
+    );
     expect(() => validateCustomBaseUrl("not-a-url")).toThrow(/valid URL/);
   });
 

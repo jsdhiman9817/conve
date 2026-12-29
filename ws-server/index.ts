@@ -128,7 +128,7 @@ const server = http.createServer((req, res) => {
   res.end();
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 256 * 1024 });
 
 wss.on("connection", (clientWs, req) => {
   const origin = req.headers.origin;
@@ -149,6 +149,13 @@ wss.on("connection", (clientWs, req) => {
   let lastAudioReceivedAt = 0;
   const sessionStartMs = Date.now();
 
+  const initTimeout = setTimeout(() => {
+    if (!initialized && clientWs.readyState === WebSocket.OPEN) {
+      sendJson(clientWs, { type: "error", error: "Authentication handshake timed out." });
+      clientWs.close(1008, "Handshake timeout");
+    }
+  }, 10_000);
+
   const heartbeat = setInterval(() => {
     if (clientWs.readyState === WebSocket.OPEN) {
       clientWs.ping();
@@ -156,6 +163,7 @@ wss.on("connection", (clientWs, req) => {
   }, 25000);
 
   const cleanupUpstream = () => {
+    clearTimeout(initTimeout);
     if (upstreamWs) {
       try {
         if (
@@ -195,6 +203,7 @@ wss.on("connection", (clientWs, req) => {
           });
 
           upstreamWs.on("open", () => {
+            clearTimeout(initTimeout);
             initialized = true;
             sendJson(clientWs, {
               type: "status",
@@ -284,6 +293,7 @@ wss.on("connection", (clientWs, req) => {
                 },
               })
             );
+            clearTimeout(initTimeout);
             initialized = true;
             sendJson(clientWs, {
               type: "status",
