@@ -90,6 +90,8 @@ export function createOpenAIAdapter(
         {
           provider: providerId,
           baseUrl,
+          timeoutMs: options.timeoutMs,
+          maxRetries: options.maxRetries,
           signal: options.signal,
           onRetry: options.onRetry,
         }
@@ -135,6 +137,8 @@ export function createOpenAIAdapter(
         {
           provider: providerId,
           baseUrl,
+          timeoutMs: options.timeoutMs,
+          maxRetries: options.maxRetries,
           signal: options.signal,
           onRetry: options.onRetry,
         }
@@ -153,7 +157,7 @@ export function createOpenAIAdapter(
       return { text: data.choices?.[0]?.message?.content ?? "" };
     },
 
-    async generateEmbedding({ apiKey, text, baseUrl }): Promise<number[]> {
+    async generateEmbedding({ apiKey, text, baseUrl, signal }): Promise<number[]> {
       const endpoint = `${normalizeBaseUrl(baseUrl, defaultBaseUrl)}/embeddings`;
       const response = await fetch(endpoint, {
         method: "POST",
@@ -166,6 +170,7 @@ export function createOpenAIAdapter(
           input: text.slice(0, 8000),
           dimensions: 1536,
         }),
+        signal,
       });
 
       if (!response.ok) {

@@ -120,4 +120,59 @@ describe("Live Pipeline Latency Benchmarks", () => {
     expect(warmMs).toBeLessThan(10);
     expect(compactPromptChars).toBeLessThan(fullPromptChars);
   });
+
+  it("short-circuits retrieveProfileContext in < 5ms when warm profile snapshot is empty", async () => {
+    const { retrieveProfileContext } = await import("@/lib/knowledge/retriever");
+    invalidateProfileCaches("user-empty", "prof-empty");
+    const emptyDb = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              then: undefined,
+              data: [],
+              error: null,
+              eq: () => ({
+                limit: async () => ({ data: [], error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      rpc: () => {
+        throw new Error("RPC should not be called when warm snapshot is empty");
+      },
+    } as unknown as SupabaseClient;
+
+    // Seed warm empty snapshot via retrieveFastLiveKnowledge
+    const emptyFastDb = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            eq: () =>
+              table === "knowledge_items"
+                ? Promise.resolve({ data: [], error: null })
+                : {
+                    eq: () => ({
+                      limit: () => Promise.resolve({ data: [], error: null }),
+                    }),
+                  },
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await retrieveFastLiveKnowledge(emptyFastDb, "user-empty", "prof-empty", "", 1);
+    const start = performance.now();
+    const res = await retrieveProfileContext(
+      emptyDb,
+      "user-empty",
+      "prof-empty",
+      "What is the pricing?",
+      5
+    );
+    const elapsedMs = performance.now() - start;
+    expect(res).toEqual([]);
+    expect(elapsedMs).toBeLessThan(5);
+  });
 });

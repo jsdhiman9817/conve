@@ -23,6 +23,9 @@ export interface AIRequestOptions {
   messages: AIMessage[];
   temperature?: number;
   maxTokens?: number;
+  lowLatency?: boolean;
+  timeoutMs?: number;
+  maxRetries?: number;
   signal?: AbortSignal;
   onRetry?: (info: { attempt: number; delayMs: number; status: number }) => void;
 }
@@ -42,6 +45,7 @@ export interface AIProviderAdapter {
     apiKey: string;
     text: string;
     baseUrl?: string | null;
+    signal?: AbortSignal;
   }): Promise<number[]>;
   testConnection(options: {
     apiKey: string;

@@ -212,21 +212,32 @@ ${
     : "- Provide the complete, crisp, natural spoken reply grounded in confirmed profile facts."
 }`;
 
-  const systemPrompt = [
-    `You are the Live Conversation Copilot assisting the user during a real-time ${
-      profile.conversation_objective || "professional"
-    } conversation.`,
-    TRUTHFULNESS_CORE_DIRECTIVE,
-    stageDirective,
-    `RESPONSE FORMAT:
+  const systemPrompt = isInstantDraft
+    ? [
+        `Live Conversation Copilot for ${profile.conversation_objective || "conversation"}. Never invent facts, numbers, or commitments.`,
+        `STAGE A PREVIEW (${detectedTopic || "General"}): Output ONLY a natural 1-2 sentence opening in ${responseLanguage || profile.preferred_language || "English"} (${responseStyle || profile.speaking_style}) the user can start reading right now. No labels or preambles.`,
+        `PROFILE:\n${buildCompactLiveProfileBlock(profile)}`,
+        retrievedFacts.length > 0
+          ? `FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n")
+    : [
+        `You are the Live Conversation Copilot assisting the user during a real-time ${
+          profile.conversation_objective || "professional"
+        } conversation.`,
+        TRUTHFULNESS_CORE_DIRECTIVE,
+        stageDirective,
+        `RESPONSE FORMAT:
 - Output ONLY the spoken response suggestion (no preambles, no quotes, no labels).
 - Language: ${responseLanguage || profile.preferred_language || "English"}.
 - Style: ${responseStyle || profile.speaking_style}. ${REWRITE_DIRECTIVES[rewriteMode]}
 - Preferences: ${buildCommunicationStyleRules(profile)}`,
-    `PROFILE CORE:\n${buildCompactLiveProfileBlock(profile)}`,
-    `RELEVANT KNOWLEDGE:\n${formatClassifiedKnowledge(retrievedFacts)}`,
-    ...(isInstantDraft ? [] : [`MEMORY:\n${memoryBlock}`]),
-  ].join("\n\n");
+        `PROFILE CORE:\n${buildCompactLiveProfileBlock(profile)}`,
+        `RELEVANT KNOWLEDGE:\n${formatClassifiedKnowledge(retrievedFacts)}`,
+        `MEMORY:\n${memoryBlock}`,
+      ].join("\n\n");
 
   const userPrompt = isInstantDraft
     ? `FORMING SPEECH (${speakerLabel}): "${utterance.trim()}"\n\nGenerate the concise Stage A opening phrase now:`
@@ -280,8 +291,11 @@ ${
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
-          temperature: isInstantDraft ? 0.25 : 0.35,
-          maxTokens: isInstantDraft ? 75 : 230,
+          temperature: isInstantDraft ? 0.2 : 0.35,
+          maxTokens: isInstantDraft ? 65 : 220,
+          lowLatency: true,
+          timeoutMs: isInstantDraft ? 6500 : 10_000,
+          maxRetries: isInstantDraft ? 0 : 1,
           signal: request.signal,
           onRetry: (info) => {
             retryCount = info.attempt;

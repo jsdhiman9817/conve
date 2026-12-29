@@ -7,8 +7,11 @@ import {
   retrieveProfileContext,
   TRUTHFULNESS_CORE_DIRECTIVE,
 } from "@/lib/knowledge/retriever";
+import {
+  getCachedAICredential,
+  getCachedProfile,
+} from "@/lib/live/context-cache";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { resolveAICredential } from "@/lib/services/api-config";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import type { AIProfile, AIProviderId } from "@/types/domain";
 
@@ -69,41 +72,39 @@ export async function POST(request: Request) {
   const { conversationId, profileId, message, action = "chat", provider, model } =
     parsed.data;
 
-  const { data: profile } = await supabase
-    .from("ai_profiles")
-    .select("*")
-    .eq("id", profileId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    return new Response(JSON.stringify({ error: "AI Profile not found." }), {
-      status: 404,
-    });
-  }
-
-  const { data: conversation } = await supabase
-    .from("prep_conversations")
-    .select("id, title")
-    .eq("id", conversationId)
-    .eq("profile_id", profileId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!conversation) {
-    return new Response(JSON.stringify({ error: "Conversation not found." }), {
-      status: 404,
-    });
-  }
-
+  let profile: AIProfile | null;
+  let conversation: { id: string; title: string } | null;
   let credential;
+  let historyRows: Array<{ role: string; content: string }> | null;
+
   try {
-    credential = await resolveAICredential(
-      supabase,
-      user.id,
-      provider as AIProviderId | undefined,
-      model
-    );
+    const [profRes, convRes, credRes, histRes] = await Promise.all([
+      getCachedProfile(supabase, user.id, profileId),
+      supabase
+        .from("prep_conversations")
+        .select("id, title")
+        .eq("id", conversationId)
+        .eq("profile_id", profileId)
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      getCachedAICredential(
+        supabase,
+        user.id,
+        provider as AIProviderId | undefined,
+        model
+      ),
+      supabase
+        .from("prep_messages")
+        .select("role, content")
+        .eq("conversation_id", conversationId)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true })
+        .limit(20),
+    ]);
+    profile = profRes;
+    conversation = convRes.data;
+    credential = credRes;
+    historyRows = histRes.data;
   } catch (err) {
     return new Response(
       JSON.stringify({
@@ -113,44 +114,40 @@ export async function POST(request: Request) {
     );
   }
 
-  // Load recent conversation history
-  const { data: historyRows } = await supabase
-    .from("prep_messages")
-    .select("role, content")
-    .eq("conversation_id", conversationId)
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: true })
-    .limit(20);
+  if (!profile) {
+    return new Response(JSON.stringify({ error: "AI Profile not found." }), {
+      status: 404,
+    });
+  }
 
-  // Persist user message if normal chat or transform prompt
+  if (!conversation) {
+    return new Response(JSON.stringify({ error: "Conversation not found." }), {
+      status: 404,
+    });
+  }
+
+  // Persist user message, update title if first turn, and retrieve knowledge concurrently
   const userContentToStore =
     action === "chat"
       ? message.trim()
       : `[${action.replace("_", " ").toUpperCase()}] ${message.trim()}`;
 
-  await supabase.from("prep_messages").insert({
-    user_id: user.id,
-    conversation_id: conversationId,
-    role: "user",
-    content: userContentToStore,
-    sources: [],
-  });
-
-  // Update conversation title automatically on first message
-  if ((historyRows?.length ?? 0) === 0 && conversation.title === "New Preparation Chat") {
-    await supabase
-      .from("prep_conversations")
-      .update({ title: message.trim().slice(0, 64) })
-      .eq("id", conversationId);
-  }
-
-  const retrievedSources = await retrieveProfileContext(
-    supabase,
-    user.id,
-    profileId,
-    message,
-    8
-  );
+  const [retrievedSources] = await Promise.all([
+    retrieveProfileContext(supabase, user.id, profileId, message, 8),
+    supabase.from("prep_messages").insert({
+      user_id: user.id,
+      conversation_id: conversationId,
+      role: "user",
+      content: userContentToStore,
+      sources: [],
+    }),
+    (historyRows?.length ?? 0) === 0 && conversation.title === "New Preparation Chat"
+      ? supabase
+          .from("prep_conversations")
+          .update({ title: message.trim().slice(0, 64) })
+          .eq("id", conversationId)
+      : Promise.resolve(),
+  ]);
 
   const systemPrompt = [
     `You are the Pre-Conversation Preparation Copilot for the profile "${profile.name}".`,
@@ -199,6 +196,7 @@ export async function POST(request: Request) {
           messages: aiMessages,
           temperature: 0.45,
           maxTokens: 1400,
+          lowLatency: true,
           signal: request.signal,
         })) {
           if (chunk.type === "delta" && chunk.text) {

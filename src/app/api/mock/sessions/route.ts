@@ -6,13 +6,17 @@ import {
   formatProfileSummaryBlock,
   retrieveProfileContext,
 } from "@/lib/knowledge/retriever";
-import { setCachedMockSession } from "@/lib/live/context-cache";
+import {
+  getCachedAICredential,
+  getCachedProfile,
+  setCachedMockSession,
+  warmProfileLiveContext,
+} from "@/lib/live/context-cache";
 import {
   composeInterviewerBrief,
   ENGLISH_LEVEL_OPTIONS,
   INTERVIEW_STYLE_OPTIONS,
 } from "@/lib/mock/interviewer";
-import { resolveAICredential } from "@/lib/services/api-config";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import type { AIProfile, MockSession } from "@/types/domain";
 
@@ -104,21 +108,38 @@ export async function POST(request: Request) {
     model,
   } = parsed.data;
 
-  const { data: profile } = await supabase
-    .from("ai_profiles")
-    .select("*")
-    .eq("id", profileId)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  let profile: AIProfile | null;
+  let credential;
+  let contextItems;
+
+  try {
+    [profile, credential, contextItems] = await Promise.all([
+      getCachedProfile(supabase, user.id, profileId),
+      getCachedAICredential(supabase, user.id, provider, model),
+      retrieveProfileContext(
+        supabase,
+        user.id,
+        profileId,
+        `${counterpartRole} ${roleDescription} ${focusTopics} ${targetCompany} ${scenarioNotes}`,
+        6
+      ),
+    ]);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "No AI API key configured." },
+      { status: 400 }
+    );
+  }
 
   if (!profile) {
     return NextResponse.json({ error: "Profile not found." }, { status: 404 });
   }
 
+  // Warm fast live snapshot in background for low-latency subsequent turns
+  void warmProfileLiveContext(supabase, user.id, profileId, provider, model);
+
   const resolvedCompany =
-    targetCompany.trim() ||
-    (profile as AIProfile).organization_name?.trim() ||
-    "";
+    targetCompany.trim() || profile.organization_name?.trim() || "";
 
   const composedNotes = composeInterviewerBrief({
     interviewMode,
@@ -140,24 +161,6 @@ export async function POST(request: Request) {
   const engMeta =
     ENGLISH_LEVEL_OPTIONS.find((e) => e.id === englishLevel) ??
     ENGLISH_LEVEL_OPTIONS[0];
-
-  let credential;
-  try {
-    credential = await resolveAICredential(supabase, user.id, provider, model);
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "No AI API key configured." },
-      { status: 400 }
-    );
-  }
-
-  const contextItems = await retrieveProfileContext(
-    supabase,
-    user.id,
-    profileId,
-    `${counterpartRole} ${roleDescription} ${focusTopics} ${resolvedCompany} ${scenarioNotes}`,
-    6
-  );
 
   const adapter = getAIAdapter(credential.provider);
 
@@ -214,6 +217,8 @@ ${composedNotes || "Standard realistic conversation."}`;
     ],
     temperature: 0.6,
     maxTokens: 220,
+    lowLatency: true,
+    timeoutMs: 12_000,
   });
 
   const { data: session, error: sessionErr } = await supabase

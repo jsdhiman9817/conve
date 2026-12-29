@@ -33,7 +33,12 @@ export async function listGeminiModels(apiKey: string): Promise<string[]> {
     .filter(Boolean);
 }
 
-function toGeminiPayload(messages: AIMessage[], temperature?: number, maxTokens?: number) {
+function toGeminiPayload(
+  messages: AIMessage[],
+  temperature?: number,
+  maxTokens?: number,
+  options?: { model?: string; lowLatency?: boolean }
+) {
   const systemParts = messages
     .filter((m) => m.role === "system")
     .map((m) => ({ text: m.content }));
@@ -45,12 +50,17 @@ function toGeminiPayload(messages: AIMessage[], temperature?: number, maxTokens?
       parts: [{ text: m.content }],
     }));
 
+  const isGemini25Flash = Boolean(
+    options?.lowLatency && options?.model?.includes("2.5-flash")
+  );
+
   return {
     ...(systemParts.length > 0 ? { systemInstruction: { parts: systemParts } } : {}),
     contents,
     generationConfig: {
       temperature: temperature ?? 0.4,
       maxOutputTokens: maxTokens ?? 1200,
+      ...(isGemini25Flash ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
 }
@@ -119,11 +129,16 @@ export const geminiAdapter: AIProviderAdapter = {
           "x-goog-api-key": options.apiKey,
         },
         body: JSON.stringify(
-          toGeminiPayload(options.messages, options.temperature, options.maxTokens)
+          toGeminiPayload(options.messages, options.temperature, options.maxTokens, {
+            model: options.model,
+            lowLatency: options.lowLatency,
+          })
         ),
       },
       {
         provider: "gemini",
+        timeoutMs: options.timeoutMs,
+        maxRetries: options.maxRetries,
         signal: options.signal,
         onRetry: options.onRetry,
       }
@@ -153,17 +168,29 @@ export const geminiAdapter: AIProviderAdapter = {
       options.model
     )}:generateContent`;
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": options.apiKey,
+    const { response } = await resilientFetch(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": options.apiKey,
+        },
+        body: JSON.stringify(
+          toGeminiPayload(options.messages, options.temperature, options.maxTokens, {
+            model: options.model,
+            lowLatency: options.lowLatency,
+          })
+        ),
       },
-      body: JSON.stringify(
-        toGeminiPayload(options.messages, options.temperature, options.maxTokens)
-      ),
-      signal: options.signal,
-    });
+      {
+        provider: "gemini",
+        timeoutMs: options.timeoutMs,
+        maxRetries: options.maxRetries,
+        signal: options.signal,
+        onRetry: options.onRetry,
+      }
+    );
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => "");
@@ -180,7 +207,7 @@ export const geminiAdapter: AIProviderAdapter = {
     return { text };
   },
 
-  async generateEmbedding({ apiKey, text }): Promise<number[]> {
+  async generateEmbedding({ apiKey, text, signal }): Promise<number[]> {
     const url = `${GEMINI_API_BASE}/models/gemini-embedding-001:embedContent`;
     const response = await fetch(url, {
       method: "POST",
@@ -193,6 +220,7 @@ export const geminiAdapter: AIProviderAdapter = {
         content: { parts: [{ text: text.slice(0, 8000) }] },
         outputDimensionality: 1536,
       }),
+      signal,
     });
 
     if (!response.ok) {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveSTTCredential } from "@/lib/services/api-config";
+import { getCachedSTTCredential } from "@/lib/live/context-cache";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
 
   let cred;
   try {
-    cred = await resolveSTTCredential(supabase, user.id, "openai_whisper");
+    cred = await getCachedSTTCredential(supabase, user.id, "openai_whisper");
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "OpenAI Whisper key missing." },
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
   const upstreamForm = new FormData();
   upstreamForm.append("file", audioFile, "audio.wav");
-  upstreamForm.append("model", "whisper-1");
+  upstreamForm.append("model", cred.model || "whisper-1");
   if (language && language !== "multi") {
     upstreamForm.append("language", language);
   }
@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       Authorization: `Bearer ${cred.apiKey}`,
     },
     body: upstreamForm,
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import {
+  getCachedProfile,
+  warmProfileLiveContext,
+} from "@/lib/live/context-cache";
 import { createInitialSessionMemory } from "@/lib/live/memory";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
+import type { AIProviderId } from "@/types/domain";
 
 const createSessionSchema = z.object({
   profileId: z.string().uuid(),
@@ -74,12 +79,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: profile } = await supabase
-    .from("ai_profiles")
-    .select("id, name")
-    .eq("id", parsed.data.profileId)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const profile = await getCachedProfile(supabase, user.id, parsed.data.profileId);
 
   if (!profile) {
     return NextResponse.json({ error: "Profile not found." }, { status: 404 });
@@ -112,10 +112,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  await supabase
-    .from("ai_profiles")
-    .update({ last_used_at: new Date().toISOString() })
-    .eq("id", profile.id);
+  await Promise.all([
+    supabase
+      .from("ai_profiles")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", profile.id),
+    warmProfileLiveContext(
+      supabase,
+      user.id,
+      profile.id,
+      parsed.data.aiProvider as AIProviderId,
+      parsed.data.aiModel
+    ),
+  ]);
 
   return NextResponse.json({ session }, { status: 201 });
 }
