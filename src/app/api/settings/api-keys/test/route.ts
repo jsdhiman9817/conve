@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { validateCustomBaseUrl } from "@/lib/ai/auto-setup";
 import { getAIAdapter } from "@/lib/ai/registry";
 import { decryptSecret } from "@/lib/crypto/encryption";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -135,6 +136,16 @@ export async function POST(request: Request) {
   let result: { ok: boolean; latencyMs: number; message: string };
 
   if (category === "ai") {
+    if (savedBaseUrl && savedBaseUrl.trim()) {
+      try {
+        savedBaseUrl = validateCustomBaseUrl(savedBaseUrl);
+      } catch (err) {
+        return NextResponse.json(
+          { ok: false, latencyMs: 0, message: err instanceof Error ? err.message : "Invalid base URL." },
+          { status: 400 }
+        );
+      }
+    }
     const adapter = getAIAdapter(provider as AIProviderId);
     const defaultModels: Record<AIProviderId, string> = {
       openai: "gpt-4o-mini",

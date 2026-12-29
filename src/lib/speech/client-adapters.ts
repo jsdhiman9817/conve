@@ -247,6 +247,9 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
   private recognition: BrowserSpeechRecognitionInstance | null = null;
   private stopped = false;
   private startedAt = Date.now();
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  private consecutiveAborts = 0;
+  private consecutiveRestartFailures = 0;
 
   constructor(
     private readonly language: string,
@@ -267,6 +270,8 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
 
     this.stopped = false;
     this.startedAt = Date.now();
+    this.consecutiveAborts = 0;
+    this.consecutiveRestartFailures = 0;
     this.callbacks.onStatusChange("connecting");
 
     const rec = new SpeechRec();
@@ -275,6 +280,8 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
     rec.lang = this.language || "en-US";
 
     rec.onresult = (event) => {
+      this.consecutiveAborts = 0;
+      this.consecutiveRestartFailures = 0;
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -309,15 +316,37 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
     };
 
     rec.onerror = (event) => {
-      if (event.error === "no-speech" || event.error === "aborted") {
+      if (event.error === "no-speech") {
         return;
       }
-      if (event.error === "not-allowed") {
+      if (event.error === "aborted") {
+        this.consecutiveAborts++;
+        if (this.consecutiveAborts >= 3) {
+          this.stopped = true;
+          this.callbacks.onStatusChange("disconnected");
+          this.callbacks.onEvent({
+            type: "error",
+            text: "",
+            error:
+              "Browser speech recognition was repeatedly aborted (mic may be in use by another app or unsupported on this device). Try switching to OpenAI Whisper or Deepgram in Settings.",
+          });
+        }
+        return;
+      }
+      if (
+        event.error === "not-allowed" ||
+        event.error === "service-not-allowed" ||
+        event.error === "audio-capture"
+      ) {
         this.stopped = true;
+        this.callbacks.onStatusChange("disconnected");
         this.callbacks.onEvent({
           type: "error",
           text: "",
-          error: "Microphone permission denied for browser speech recognition.",
+          error:
+            event.error === "audio-capture"
+              ? "No microphone audio could be captured for browser speech recognition."
+              : "Microphone permission or speech service was denied by the browser.",
         });
         return;
       }
@@ -329,15 +358,33 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
     };
 
     rec.onend = () => {
-      if (!this.stopped) {
-        try {
-          rec.start();
-        } catch {
-          // Ignore rapid restart error
-        }
-      } else {
+      if (this.stopped) {
         this.callbacks.onStatusChange("disconnected");
+        return;
       }
+      if (this.restartTimer) {
+        clearTimeout(this.restartTimer);
+      }
+      this.restartTimer = setTimeout(() => {
+        this.restartTimer = null;
+        if (this.stopped || !this.recognition) return;
+        try {
+          this.recognition.start();
+          this.consecutiveRestartFailures = 0;
+        } catch {
+          this.consecutiveRestartFailures++;
+          if (this.consecutiveRestartFailures >= 3) {
+            this.stopped = true;
+            this.callbacks.onStatusChange("disconnected");
+            this.callbacks.onEvent({
+              type: "error",
+              text: "",
+              error:
+                "Browser speech recognition stopped unexpectedly and could not restart. Click Stop and Start again, or switch STT provider.",
+            });
+          }
+        }
+      }, 150);
     };
 
     this.recognition = rec;
@@ -347,6 +394,10 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
     if (this.recognition) {
       try {
         this.recognition.stop();

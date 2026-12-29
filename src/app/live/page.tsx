@@ -1029,30 +1029,34 @@ export default function LiveRoomPage() {
       await client.start();
       speechClientRef.current = client;
 
-      // 3. Start browser audio capture (PCM16 + zero-rerender RMS meter)
+      // 3. Start browser audio capture only for STT adapters that consume PCM16 frames
+      // (BrowserSpeechRecognitionClient manages the mic directly; opening a second getUserMedia
+      // stream causes mobile/driver mic conflicts that silently abort SpeechRecognition).
       lastSpeechEnergyAtRef.current = Date.now();
-      const capture = new LiveAudioCapture();
-      await capture.start(audioSource, selectedDeviceId || undefined, {
-        onLevel: (lvl) => {
-          if (!pausedRef.current) updateAudioMeterDom(lvl);
-        },
-        onPcmChunk: (pcm16) => {
-          if (
-            !pausedRef.current &&
-            speechClientRef.current?.pushAudio &&
-            shouldForwardAudioChunk({
-              lowBandwidthMode: lowBandwidthRef.current,
-              lastSpeechEnergyAtMs: lastSpeechEnergyAtRef.current,
-              nowMs: Date.now(),
-            })
-          ) {
-            speechClientRef.current.pushAudio(pcm16);
-          }
-        },
-        onError: (msg) => setError(msg),
-      });
-      audioCaptureRef.current = capture;
-      setMicPermission("granted");
+      if (client.pushAudio) {
+        const capture = new LiveAudioCapture();
+        await capture.start(audioSource, selectedDeviceId || undefined, {
+          onLevel: (lvl) => {
+            if (!pausedRef.current) updateAudioMeterDom(lvl);
+          },
+          onPcmChunk: (pcm16) => {
+            if (
+              !pausedRef.current &&
+              speechClientRef.current?.pushAudio &&
+              shouldForwardAudioChunk({
+                lowBandwidthMode: lowBandwidthRef.current,
+                lastSpeechEnergyAtMs: lastSpeechEnergyAtRef.current,
+                nowMs: Date.now(),
+              })
+            ) {
+              speechClientRef.current.pushAudio(pcm16);
+            }
+          },
+          onError: (msg) => setError(msg),
+        });
+        audioCaptureRef.current = capture;
+        setMicPermission("granted");
+      }
       setSessionActive(true);
       setPaused(false);
 

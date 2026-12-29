@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { validateCustomBaseUrl } from "@/lib/ai/auto-setup";
 import { encryptSecret, maskApiKey } from "@/lib/crypto/encryption";
 import { invalidateCredentialCache } from "@/lib/live/context-cache";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
@@ -104,6 +105,18 @@ export async function POST(request: Request) {
     );
   }
 
+  let validatedBaseUrl: string | null = null;
+  if (baseUrl && baseUrl.trim()) {
+    try {
+      validatedBaseUrl = validateCustomBaseUrl(baseUrl);
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Invalid base URL." },
+        { status: 400 }
+      );
+    }
+  }
+
   const { data, error } = await supabase
     .from("api_configurations")
     .upsert(
@@ -114,7 +127,7 @@ export async function POST(request: Request) {
         label: label ?? null,
         encrypted_api_key: encryptedKey,
         key_preview: keyPreview,
-        base_url: baseUrl ? baseUrl.trim() : null,
+        base_url: validatedBaseUrl,
         default_model: defaultModel ?? null,
         is_active: isActive ?? true,
         ...(apiKey && apiKey.trim()

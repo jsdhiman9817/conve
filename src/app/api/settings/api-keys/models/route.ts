@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { validateCustomBaseUrl } from "@/lib/ai/auto-setup";
 import { listGeminiModels } from "@/lib/ai/gemini";
 import { decryptSecret } from "@/lib/crypto/encryption";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
@@ -66,7 +67,9 @@ export async function POST(request: Request) {
         provider === "nvidia"
           ? "https://integrate.api.nvidia.com/v1"
           : "https://api.openai.com/v1";
-      const root = (effectiveBaseUrl || defaultRoot).replace(/\/+$/, "");
+      const root = effectiveBaseUrl
+        ? validateCustomBaseUrl(effectiveBaseUrl)
+        : defaultRoot;
       const res = await fetch(`${root}/models`, {
         headers: { Authorization: `Bearer ${effectiveKey}` },
       });
