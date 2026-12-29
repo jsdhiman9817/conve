@@ -16,7 +16,6 @@ import {
   RefreshCw,
   Send,
   SkipForward,
-  Sparkles,
   Square,
   Trash2,
   UserCheck,
@@ -1050,22 +1049,22 @@ export default function MockMeetingsPage() {
                 type="button"
                 disabled={evaluating || candidateTurnsCount === 0}
                 onClick={() => void handleGenerateScorecard()}
-                className="btn-secondary px-3 py-1.5 text-xs"
+                className="btn-secondary h-8 px-3 text-xs"
                 title="End interview and generate final candidate score & hiring verdict"
               >
                 {evaluating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                 ) : (
-                  <Award className="h-3.5 w-3.5 text-emerald-400" />
+                  <Award className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
                 )}
-                Finish &amp; Rate
+                Finish &amp; rate
               </button>
             )}
 
             {listening && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 font-mono text-xs font-medium text-rose-300">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-                {paused ? "MUTED" : "LIVE"} · {formatDurationMs(elapsedMs)}
+              <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-border-strong bg-surface-2 px-3 font-mono text-xs tabular-nums text-[var(--text-primary)]">
+                <span className="status-dot bg-[var(--accent)]" aria-hidden="true" />
+                {paused ? "Muted" : "Live"} · {formatDurationMs(elapsedMs)}
               </span>
             )}
           </div>
@@ -1081,52 +1080,52 @@ export default function MockMeetingsPage() {
           description="Create an AI profile first so the Interviewer Copilot knows your organization context."
           action={
             <Link href="/profiles?new=1" className="btn-primary">
-              Create Profile
+              Create profile
             </Link>
           }
         />
       ) : loading ? (
-        <LoadingState label="Preparing Live Interviewer..." />
+        <LoadingState label="Preparing Live Interviewer" />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Left Panel: Detailed Role Setup, Pacing, & Sessions */}
           <div className="space-y-4 lg:col-span-4">
             <form onSubmit={startMockSession} className="card p-4 space-y-3">
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-border-subtle bg-surface-2 p-1 text-xs">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-border-subtle bg-surface-0 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => handleModeSwitch("host_interviewer")}
-                  className={`rounded-lg py-1.5 font-medium transition-colors ${
+                  className={`rounded-lg py-1.5 font-medium transition-colors duration-150 ${
                     interviewMode === "host_interviewer"
-                      ? "bg-accent text-white"
+                      ? "bg-surface-3 text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  Interview Candidate
+                  Interview candidate
                 </button>
                 <button
                   type="button"
                   onClick={() => handleModeSwitch("practice_candidate")}
-                  className={`rounded-lg py-1.5 font-medium transition-colors ${
+                  className={`rounded-lg py-1.5 font-medium transition-colors duration-150 ${
                     interviewMode === "practice_candidate"
-                      ? "bg-accent text-white"
+                      ? "bg-surface-3 text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
-                  Practice Yourself
+                  Practice yourself
                 </button>
               </div>
 
               {interviewMode === "host_interviewer" && (
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Candidate Name (Optional)
+                    Candidate name (optional)
                   </label>
                   <input
                     type="text"
                     value={candidateName}
                     onChange={(e) => setCandidateName(e.target.value)}
-                    placeholder="Blank = starts with 'Tell me about yourself'"
+                    placeholder="Blank starts with Tell me about yourself"
                     className="input-field text-xs"
                   />
                 </div>
@@ -1135,15 +1134,15 @@ export default function MockMeetingsPage() {
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                   {interviewMode === "host_interviewer"
-                    ? "Role Candidate Applied For (Type Any Role)"
-                    : "Interviewer Role"}
+                    ? "Role candidate applied for"
+                    : "Interviewer role"}
                 </label>
                 <input
                   type="text"
                   required
                   value={roleApplied}
                   onChange={(e) => setRoleApplied(e.target.value)}
-                  placeholder="e.g., Technical Head, Marketing Lead, Backend Dev..."
+                  placeholder="e.g., Technical Head, Marketing Lead, Backend Dev"
                   className="input-field text-xs"
                 />
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -1152,10 +1151,10 @@ export default function MockMeetingsPage() {
                       key={chip}
                       type="button"
                       onClick={() => setRoleApplied(chip)}
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
+                      className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors duration-150 ${
                         roleApplied.toLowerCase() === chip.toLowerCase()
-                          ? "border-accent bg-accent-muted text-accent"
-                          : "border-border-subtle bg-surface-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                          : "border-border-subtle bg-surface-3 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       }`}
                     >
                       {chip}
@@ -1166,13 +1165,13 @@ export default function MockMeetingsPage() {
 
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Role Description &amp; Expectations
+                  Role description &amp; expectations
                 </label>
                 <textarea
                   rows={2}
                   value={roleDescription}
                   onChange={(e) => setRoleDescription(e.target.value)}
-                  placeholder="Describe skills, responsibilities, tools, or what you expect from this role..."
+                  placeholder="Skills, responsibilities, tools, or expectations"
                   className="input-field text-xs"
                 />
               </div>
@@ -1180,13 +1179,13 @@ export default function MockMeetingsPage() {
               {interviewMode === "host_interviewer" && (
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Personal &amp; Mindset Questions to Cover
+                    Personal &amp; mindset topics
                   </label>
                   <textarea
                     rows={2}
                     value={personalFocus}
                     onChange={(e) => setPersonalFocus(e.target.value)}
-                    placeholder="e.g., College/year, current work habits, mindset, weekly hours..."
+                    placeholder="e.g., College/year, work habits, weekly hours"
                     className="input-field text-xs"
                   />
                 </div>
@@ -1194,7 +1193,7 @@ export default function MockMeetingsPage() {
 
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Topics &amp; Skills to Ask About
+                  Topics &amp; skills to ask about
                 </label>
                 <input
                   type="text"
@@ -1209,8 +1208,8 @@ export default function MockMeetingsPage() {
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
                     {interviewMode === "host_interviewer"
-                      ? "Your Company / Community"
-                      : "Target Company"}
+                      ? "Your organization"
+                      : "Target company"}
                   </label>
                   <input
                     type="text"
@@ -1226,7 +1225,7 @@ export default function MockMeetingsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Interview Time
+                    Interview time
                   </label>
                   <select
                     value={durationMinutes}
@@ -1235,7 +1234,7 @@ export default function MockMeetingsPage() {
                   >
                     {DURATION_OPTIONS.map((m) => (
                       <option key={m} value={m}>
-                        {m} Minutes
+                        {m} minutes
                       </option>
                     ))}
                   </select>
@@ -1245,7 +1244,7 @@ export default function MockMeetingsPage() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    English Level
+                    English level
                   </label>
                   <select
                     value={englishLevel}
@@ -1264,7 +1263,7 @@ export default function MockMeetingsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Interview Style
+                    Interview style
                   </label>
                   <select
                     value={interviewStyle}
@@ -1285,7 +1284,7 @@ export default function MockMeetingsPage() {
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Speech Engine
+                    Speech engine
                   </label>
                   <select
                     disabled={listening}
@@ -1307,7 +1306,7 @@ export default function MockMeetingsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Input Language
+                    Input language
                   </label>
                   <select
                     disabled={listening}
@@ -1324,7 +1323,7 @@ export default function MockMeetingsPage() {
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-lg border border-border-subtle bg-surface-2 px-3 py-2 text-xs">
+              <label className="flex cursor-pointer items-center justify-between rounded-lg border border-border-subtle bg-surface-3 px-3 py-2 text-xs">
                 <span className="text-[var(--text-secondary)]">
                   Mixed Hindi + English (Hinglish) if candidate uses Hindi
                 </span>
@@ -1332,19 +1331,19 @@ export default function MockMeetingsPage() {
                   type="checkbox"
                   checked={allowHinglish}
                   onChange={(e) => setAllowHinglish(e.target.checked)}
-                  className="h-4 w-4 accent-indigo-500"
+                  className="h-4 w-4"
                 />
               </label>
 
               <div>
                 <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Additional Brief Instructions
+                  Additional brief instructions
                 </label>
                 <textarea
                   rows={2}
                   value={scenarioNotes}
                   onChange={(e) => setScenarioNotes(e.target.value)}
-                  placeholder="Must-check points, company rules, or key areas not to miss..."
+                  placeholder="Must-check points or key areas not to miss"
                   className="input-field text-xs"
                 />
               </div>
@@ -1355,19 +1354,19 @@ export default function MockMeetingsPage() {
                 className="btn-primary w-full"
               >
                 {starting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                 ) : (
-                  <Play className="h-4 w-4" />
+                  <Play className="h-4 w-4" strokeWidth={1.5} />
                 )}
                 {starting
-                  ? "Starting Live Interview..."
-                  : "Start Live Interview + Mic"}
+                  ? "Starting live interview"
+                  : "Start live interview + mic"}
               </button>
             </form>
 
-            <div className="card p-4 space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Interview Sessions ({sessions.length})
+            <div className="card p-4 space-y-2.5">
+              <h3 className="text-xs font-medium text-[var(--text-secondary)]">
+                Interview sessions ({sessions.length})
               </h3>
               {sessions.length === 0 ? (
                 <p className="py-2 text-xs text-[var(--text-muted)]">
@@ -1380,10 +1379,10 @@ export default function MockMeetingsPage() {
                     return (
                       <div
                         key={s.id}
-                        className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs ${
+                        className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors duration-150 ${
                           activeSession?.id === s.id
-                            ? "bg-accent-muted text-accent"
-                            : "bg-surface-2 text-[var(--text-secondary)] hover:bg-surface-3"
+                            ? "bg-surface-3 font-medium text-[var(--text-primary)]"
+                            : "bg-surface-0 text-[var(--text-secondary)] hover:bg-surface-3"
                         }`}
                       >
                         <button
@@ -1396,7 +1395,7 @@ export default function MockMeetingsPage() {
                               ? `${meta.candidateName} · ${s.counterpart_role}`
                               : s.counterpart_role}
                           </p>
-                          <p className="text-[10px] opacity-75">
+                          <p className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
                             {meta.durationMinutes}m ·{" "}
                             {formatRelativeDate(s.updated_at)}
                           </p>
@@ -1404,10 +1403,10 @@ export default function MockMeetingsPage() {
                         <button
                           type="button"
                           onClick={() => deleteSession(s.id)}
-                          className="p-1 text-rose-400 hover:text-rose-300"
+                          className="p-1 text-[var(--negative)] hover:opacity-80"
                           aria-label="Delete interview session"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                       </div>
                     );
@@ -1422,24 +1421,24 @@ export default function MockMeetingsPage() {
             {!activeSession ? (
               <EmptyState
                 icon={Mic}
-                title="Start a Structured Live Interview"
-                description="Enter the exact Role Applied For (preset or any custom role), Role Description, Personal/Mindset details, and Duration. The AI automatically paces Intro -> Role Skills -> HR & Conflict -> Candidate Q&A."
+                title="Start a structured live interview"
+                description="Enter the role applied for, expectations, personal topics, and duration. The session paces through intro, role skills, behavioral checks, and candidate Q&A."
               />
             ) : (
               <>
                 {/* Automated Phase Pacing & Timer Bar */}
                 <div className="card p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                      <Clock className="h-3.5 w-3.5 text-accent" />
+                    <div className="flex items-center gap-2 font-mono tabular-nums font-medium text-[var(--text-primary)]">
+                      <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
                       <span>
                         {formatDurationMs(elapsedMs)} elapsed ·{" "}
                         {Math.ceil(pacing.remainingMs / 60_000)}m left (of{" "}
                         {activeBrief.durationMinutes || durationMinutes}m)
                       </span>
                     </div>
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      Click a stage to jump anytime
+                    <span className="text-xs text-[var(--text-muted)]">
+                      Select a stage to jump
                     </span>
                   </div>
 
@@ -1451,10 +1450,10 @@ export default function MockMeetingsPage() {
                           key={phase.id}
                           type="button"
                           onClick={() => setManualPhaseOverride(phase.id)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-medium transition-colors ${
+                          className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 ${
                             isCurrent
-                              ? "border-accent bg-accent-muted text-accent"
-                              : "border-border-subtle bg-surface-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                              : "border-border-subtle bg-surface-3 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           }`}
                         >
                           {phase.label}
@@ -1464,23 +1463,23 @@ export default function MockMeetingsPage() {
                   </div>
                 </div>
 
-                {/* Final Candidate Scorecard (Displayed after Finish & Rate) */}
+                {/* Final Candidate Scorecard */}
                 {scorecard && (
-                  <div className="card border-emerald-500/40 bg-surface-1 p-5 space-y-4">
+                  <div className="card border-[var(--positive-border)] p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Award className="h-5 w-5 text-emerald-400" />
-                        <h3 className="text-base font-semibold">
-                          Final Candidate Evaluation ·{" "}
+                        <Award className="h-4 w-4 text-[var(--positive)]" strokeWidth={1.5} />
+                        <h3 className="text-base font-medium">
+                          Final candidate evaluation ·{" "}
                           {activeBrief.candidateName ||
                             activeSession.counterpart_role}
                         </h3>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                        <span className="rounded-md bg-[var(--positive-muted)] px-2.5 py-1 text-xs font-medium text-[var(--positive)]">
                           {scorecard.recommendation}
                         </span>
-                        <span className="rounded-full bg-accent-muted px-3 py-1 font-mono text-sm font-bold text-accent">
+                        <span className="rounded-md bg-[var(--accent-muted)] px-2.5 py-1 font-mono text-sm font-medium tabular-nums text-[var(--accent-text)]">
                           {scorecard.overall_score}/10
                         </span>
                       </div>
@@ -1488,22 +1487,22 @@ export default function MockMeetingsPage() {
 
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       {[
-                        ["Intro & Fit", scorecard.categories.intro_motivation],
-                        ["Role Skills", scorecard.categories.role_skills],
+                        ["Intro & fit", scorecard.categories.intro_motivation],
+                        ["Role skills", scorecard.categories.role_skills],
                         [
-                          "HR & Conflict",
+                          "HR & conflict",
                           scorecard.categories.behavioral_conflict,
                         ],
                         ["Communication", scorecard.categories.communication],
                       ].map(([label, val]) => (
                         <div
                           key={String(label)}
-                          className="rounded-lg bg-surface-2 p-2.5 text-center"
+                          className="rounded-lg bg-surface-3 p-2.5 text-center"
                         >
-                          <p className="text-[11px] text-[var(--text-muted)]">
+                          <p className="text-xs text-[var(--text-muted)]">
                             {label}
                           </p>
-                          <p className="mt-0.5 font-mono text-sm font-semibold">
+                          <p className="mt-1 font-mono text-sm font-medium tabular-nums">
                             {val}/10
                           </p>
                         </div>
@@ -1515,9 +1514,9 @@ export default function MockMeetingsPage() {
                     </p>
 
                     <div className="grid grid-cols-1 gap-3 text-xs md:grid-cols-2">
-                      <div className="rounded-lg bg-surface-2 p-3 space-y-1">
-                        <p className="font-semibold text-emerald-300">
-                          Key Strengths
+                      <div className="rounded-lg bg-surface-3 p-3 space-y-1">
+                        <p className="font-medium text-[var(--positive)]">
+                          Key strengths
                         </p>
                         <ul className="list-disc pl-4 space-y-1 text-[var(--text-secondary)]">
                           {scorecard.strengths.map((s, i) => (
@@ -1525,9 +1524,9 @@ export default function MockMeetingsPage() {
                           ))}
                         </ul>
                       </div>
-                      <div className="rounded-lg bg-surface-2 p-3 space-y-1">
-                        <p className="font-semibold text-amber-300">
-                          Gaps / Areas to Verify
+                      <div className="rounded-lg bg-surface-3 p-3 space-y-1">
+                        <p className="font-medium text-[var(--warning)]">
+                          Gaps / areas to verify
                         </p>
                         <ul className="list-disc pl-4 space-y-1 text-[var(--text-secondary)]">
                           {scorecard.concerns.map((c, i) => (
@@ -1545,17 +1544,17 @@ export default function MockMeetingsPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-accent-muted px-2 py-0.5 text-[10px] font-semibold text-accent">
-                            <UserCheck className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 rounded-md bg-surface-3 px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                            <UserCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
                             {activeIsHostMode
-                              ? "You = Interviewer"
-                              : "Practice Mode"}
+                              ? "Host interviewer"
+                              : "Practice mode"}
                           </span>
-                          <span className="text-xs font-semibold">
-                            Live Transcript
+                          <span className="text-xs font-medium">
+                            Live transcript
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                           {activeBrief.candidateName
                             ? `${activeBrief.candidateName} · `
                             : ""}
@@ -1571,31 +1570,31 @@ export default function MockMeetingsPage() {
                           <button
                             type="button"
                             onClick={() => void startListening()}
-                            className="btn-primary px-3 py-1.5 text-xs"
+                            className="btn-primary h-8 px-3 text-xs"
                           >
-                            <Mic className="h-3.5 w-3.5" />
-                            Start Mic
+                            <Mic className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            Start mic
                           </button>
                         ) : (
                           <>
                             <button
                               type="button"
                               onClick={() => setPaused((p) => !p)}
-                              className="btn-secondary px-2.5 py-1.5 text-xs"
+                              className="btn-secondary h-8 px-2.5 text-xs"
                             >
                               {paused ? (
-                                <Play className="h-3.5 w-3.5 text-emerald-400" />
+                                <Play className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
                               ) : (
-                                <Pause className="h-3.5 w-3.5 text-amber-300" />
+                                <Pause className="h-3.5 w-3.5 text-[var(--warning)]" strokeWidth={1.5} />
                               )}
                               {paused ? "Resume" : "Mute"}
                             </button>
                             <button
                               type="button"
                               onClick={() => void stopListening()}
-                              className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--negative-border)] bg-[var(--negative-muted)] px-2.5 text-xs font-medium text-[var(--negative)] hover:bg-surface-3 transition-colors duration-150"
                             >
-                              <Square className="h-3 w-3" />
+                              <Square className="h-3.5 w-3.5" strokeWidth={1.5} />
                               Stop
                             </button>
                           </>
@@ -1603,18 +1602,18 @@ export default function MockMeetingsPage() {
                       </div>
                     </div>
 
-                    <div className="border-b border-border-subtle bg-surface-1 px-4 py-2 space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                    <div className="border-b border-border-subtle bg-surface-0 px-4 py-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
                         <span>
                           {listening
                             ? paused
                               ? "Mic muted while you ask"
                               : sttStatus === "connecting"
-                                ? "Connecting microphone..."
-                                : "Listening live to conversation..."
-                            : "Microphone off — click Start Mic"}
+                                ? "Connecting microphone"
+                                : "Listening live to conversation"
+                            : "Microphone off"}
                         </span>
-                        <span className="font-mono text-[10px] uppercase">
+                        <span className="font-mono text-[11px]">
                           {sttStatus}
                         </span>
                       </div>
@@ -1622,38 +1621,38 @@ export default function MockMeetingsPage() {
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
                           <div
                             ref={audioBarRef}
-                            className="h-full rounded-full bg-accent transition-all duration-75"
+                            className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-75"
                             style={{ width: "0%" }}
                           />
                         </div>
                       )}
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                    <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
                       {turns.map((turn) => (
                         <div
                           key={turn.id}
-                          className={`rounded-xl p-3 text-xs leading-relaxed ${
+                          className={`rounded-lg p-3 text-xs leading-relaxed ${
                             turn.speaker === "partner"
-                              ? "border border-border-subtle bg-surface-2"
-                              : "border border-accent/30 bg-accent-muted/40"
+                              ? "border border-border-subtle bg-surface-3"
+                              : "border border-border-strong bg-surface-0"
                           }`}
                         >
-                          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                          <p className="mb-1 text-xs font-medium text-[var(--text-muted)]">
                             {turn.speaker === "partner"
                               ? activeIsHostMode
-                                ? "Question Asked"
+                                ? "Question asked"
                                 : activeSession.counterpart_role
                               : activeIsHostMode
                                 ? activeBrief.candidateName || "Candidate"
-                                : "Your Answer"}
+                                : "Your answer"}
                           </p>
                           <p className="whitespace-pre-wrap text-[var(--text-primary)]">
                             {turn.content}
                           </p>
                           {turn.speaker === "user" &&
                             turn.feedback?.explanation && (
-                              <p className="mt-2 border-t border-border-subtle pt-1.5 text-[11px] text-emerald-300">
+                              <p className="mt-2 border-t border-border-subtle pt-1.5 text-xs text-[var(--positive)]">
                                 Signal: {turn.feedback.explanation}
                               </p>
                             )}
@@ -1661,9 +1660,9 @@ export default function MockMeetingsPage() {
                       ))}
 
                       {liveBufferText && (
-                        <div className="rounded-xl border border-accent/30 bg-surface-2 p-3 text-xs">
-                          <p className="mb-1 text-[10px] font-semibold uppercase text-accent">
-                            Confirmed Speech
+                        <div className="rounded-lg border border-border-strong bg-surface-3 p-3 text-xs">
+                          <p className="mb-1 text-xs font-medium text-[var(--accent-text)]">
+                            Confirmed speech
                           </p>
                           <p className="text-[var(--text-primary)]">
                             {liveBufferText}
@@ -1672,8 +1671,8 @@ export default function MockMeetingsPage() {
                       )}
 
                       {partialText && (
-                        <div className="rounded-xl border border-dashed border-accent/40 bg-surface-1 p-3 text-xs italic text-[var(--text-secondary)]">
-                          <span className="mr-1.5 font-semibold not-italic text-accent">
+                        <div className="rounded-lg border border-dashed border-border-strong bg-surface-3 p-3 text-xs text-[var(--text-secondary)]">
+                          <span className="mr-1.5 font-medium text-[var(--accent-text)]">
                             Live:
                           </span>
                           {partialText}
@@ -1684,7 +1683,7 @@ export default function MockMeetingsPage() {
 
                     <form
                       onSubmit={handleManualSubmit}
-                      className="flex items-center gap-2 border-t border-border-subtle bg-surface-1 p-2.5"
+                      className="flex items-center gap-2 border-t border-border-subtle bg-surface-0 p-2.5"
                     >
                       <input
                         type="text"
@@ -1692,8 +1691,8 @@ export default function MockMeetingsPage() {
                         onChange={(e) => setManualAnswer(e.target.value)}
                         placeholder={
                           activeIsHostMode
-                            ? "Or type candidate's answer / question..."
-                            : "Or type your answer..."
+                            ? "Type candidate answer or question"
+                            : "Type your answer"
                         }
                         className="input-field h-9 text-xs"
                       />
@@ -1702,25 +1701,33 @@ export default function MockMeetingsPage() {
                         disabled={!manualAnswer.trim() && !liveBufferText.trim()}
                         className="btn-secondary h-9 shrink-0 px-3 text-xs"
                         title="Send now"
+                        aria-label="Send answer"
                       >
-                        <Send className="h-3.5 w-3.5" />
+                        <Send className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
                     </form>
                   </div>
 
                   {/* Panel B: Real-Time Streaming Reaction + Next Question Copilot */}
-                  <div className="card flex min-h-[360px] flex-col overflow-hidden border-accent/30 xl:col-span-6 xl:h-[calc(100dvh-14.5rem)]">
+                  <div className="card flex min-h-[360px] flex-col overflow-hidden border-border-strong xl:col-span-6 xl:h-[calc(100dvh-14.5rem)]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-accent" />
-                        <span className="text-xs font-semibold">
+                        <span
+                          className={`status-dot ${
+                            streamPhase === "streaming_next" || streamPhase === "drafting_preview"
+                              ? "bg-[var(--accent)]"
+                              : "bg-[var(--positive)]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="text-xs font-medium tabular-nums">
                           {activeIsHostMode
-                            ? `Ask Candidate · Question #${questionNumber || 1}`
+                            ? `Ask candidate · Question #${questionNumber || 1}`
                             : `Question #${questionNumber || 1}`}
                         </span>
                         {streamTtftMs !== null && (
                           <span
-                            className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]"
+                            className="rounded-md bg-surface-3 px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-muted)]"
                             title="First AI token latency / Total turn time"
                           >
                             {streamTtftMs}ms
@@ -1733,13 +1740,13 @@ export default function MockMeetingsPage() {
                         <button
                           type="button"
                           onClick={() => setAutoSpeakQuestion((v) => !v)}
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          className={`rounded-md border px-2 py-1 text-xs font-medium transition-colors duration-150 ${
                             autoSpeakQuestion
-                              ? "border-accent/40 bg-accent-muted text-accent"
-                              : "border-border-subtle bg-surface-2 text-[var(--text-secondary)]"
+                              ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                              : "border-border-subtle bg-surface-3 text-[var(--text-secondary)]"
                           }`}
                         >
-                          {autoSpeakQuestion ? "Auto-Speak: ON" : "Auto-Speak: OFF"}
+                          {autoSpeakQuestion ? "Auto-speak: On" : "Auto-speak: Off"}
                         </button>
 
                         <button
@@ -1750,13 +1757,14 @@ export default function MockMeetingsPage() {
                               ? stopSpeakingQuestion()
                               : speakQuestionText(displayedMainQuestion)
                           }
-                          className="btn-secondary px-2 py-1 text-xs"
+                          className="btn-secondary h-7 px-2 text-xs"
                           title="Speak aloud"
+                          aria-label={speakingQuestion ? "Stop speaking" : "Speak question aloud"}
                         >
                           {speakingQuestion ? (
-                            <VolumeX className="h-3.5 w-3.5 text-rose-400" />
+                            <VolumeX className="h-3.5 w-3.5 text-[var(--negative)]" strokeWidth={1.5} />
                           ) : (
-                            <Volume2 className="h-3.5 w-3.5 text-accent" />
+                            <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
                           )}
                         </button>
                       </div>
@@ -1764,62 +1772,62 @@ export default function MockMeetingsPage() {
 
                     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-3 px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
                           {streamPhase === "drafting_preview" ||
                           streamPhase === "streaming_next" ? (
                             <>
-                              <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" strokeWidth={1.5} />
                               {streamPhase === "drafting_preview"
-                                ? "Previewing follow-up..."
-                                : "Streaming next question..."}
+                                ? "Previewing follow-up"
+                                : "Streaming next question"}
                             </>
                           ) : streamPhase === "preview_ready" ? (
                             <>
-                              <Sparkles className="h-3 w-3 text-amber-400" />
-                              Draft Follow-Up Ready Below
+                              <span className="status-dot bg-[var(--warning)]" aria-hidden="true" />
+                              Draft follow-up ready below
                             </>
                           ) : (
                             <>
-                              <Check className="h-3 w-3 text-emerald-400" />
-                              Ready on Screen
+                              <Check className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
+                              Ready
                             </>
                           )}
                         </span>
 
                         {activeBrief.targetCompany && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-                            <Building2 className="h-3 w-3 text-accent" />
+                          <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                            <Building2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                             {activeBrief.targetCompany}
                           </span>
                         )}
                       </div>
 
-                      <div className="rounded-xl border border-accent/40 bg-surface-1 p-4 space-y-3">
+                      <div className="rounded-lg border border-border-strong bg-surface-3 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
+                          <p className="text-xs font-medium text-[var(--accent-text)]">
                             {activeIsHostMode
-                              ? "Greeting / Reaction + Question to Ask"
-                              : "Current Question"}
+                              ? "Reaction and question to ask"
+                              : "Current question"}
                           </p>
                           {turns.some((t) => t.speaker === "user") && (
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded-md px-2 py-0.5 text-xs font-medium ${
                                 reactionStatus === "candidate_question"
-                                  ? "bg-violet-500/20 text-violet-300"
+                                  ? "bg-[var(--info-muted)] text-[var(--info)]"
                                   : reactionStatus === "appreciated"
-                                    ? "bg-emerald-500/15 text-emerald-300"
+                                    ? "bg-[var(--positive-muted)] text-[var(--positive)]"
                                     : reactionStatus === "corrected"
-                                      ? "bg-amber-500/15 text-amber-300"
-                                      : "bg-accent-muted text-accent"
+                                      ? "bg-[var(--warning-muted)] text-[var(--warning)]"
+                                      : "bg-[var(--accent-muted)] text-[var(--accent-text)]"
                               }`}
                             >
                               {reactionStatus === "candidate_question"
-                                ? "Answering Candidate Question"
+                                ? "Answering candidate question"
                                 : reactionStatus === "appreciated"
-                                  ? "Good Answer · Appreciated"
+                                  ? "Good answer"
                                   : reactionStatus === "corrected"
-                                    ? "Clarified · Corrected"
-                                    : "Follow-up Probe"}
+                                    ? "Clarified"
+                                    : "Follow-up probe"}
                             </span>
                           )}
                         </div>
@@ -1834,12 +1842,12 @@ export default function MockMeetingsPage() {
                             type="button"
                             disabled={!displayedMainQuestion}
                             onClick={handleCopyQuestion}
-                            className="btn-secondary px-2.5 py-1 text-xs"
+                            className="btn-secondary h-8 px-2.5 text-xs"
                           >
                             {copied ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
                             ) : (
-                              <Copy className="h-3.5 w-3.5" />
+                              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                             )}
                             {copied ? "Copied" : "Copy"}
                           </button>
@@ -1864,13 +1872,13 @@ export default function MockMeetingsPage() {
                                 overrideEnglishLevel: "easy",
                               });
                             }}
-                            className={`btn-secondary px-2.5 py-1 text-xs ${
+                            className={`btn-secondary h-8 px-2.5 text-xs ${
                               englishLevel === "easy"
-                                ? "border-emerald-500/40 text-emerald-300"
+                                ? "border-[var(--positive-border)] text-[var(--positive)]"
                                 : ""
                             }`}
                           >
-                            <Languages className="h-3.5 w-3.5 text-emerald-400" />
+                            <Languages className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
                             Easy English
                           </button>
 
@@ -1878,14 +1886,14 @@ export default function MockMeetingsPage() {
                             type="button"
                             disabled={skipping || streamPhase === "streaming_next"}
                             onClick={() => void handleSkipQuestion()}
-                            className="btn-secondary px-2.5 py-1 text-xs"
+                            className="btn-secondary h-8 px-2.5 text-xs"
                           >
                             {skipping ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
                             ) : (
-                              <SkipForward className="h-3.5 w-3.5" />
+                              <SkipForward className="h-3.5 w-3.5" strokeWidth={1.5} />
                             )}
-                            Different Question
+                            Different question
                           </button>
 
                           {liveBufferText && (
@@ -1901,19 +1909,19 @@ export default function MockMeetingsPage() {
                                   isPartial: false,
                                 });
                               }}
-                              className="btn-primary px-2.5 py-1 text-xs"
+                              className="btn-primary h-8 px-2.5 text-xs"
                             >
-                              <RefreshCw className="h-3.5 w-3.5" />
-                              Generate Next Now
+                              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              Generate next now
                             </button>
                           )}
                         </div>
                       </div>
 
                       {previewQuestion && (
-                        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-1.5">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                            Live Follow-Up Preview (While Candidate Speaks)
+                        <div className="rounded-lg border border-[var(--warning-border)] bg-[var(--warning-muted)] p-3.5 space-y-1.5">
+                          <p className="text-xs font-medium text-[var(--warning)]">
+                            Follow-up preview
                           </p>
                           <p className="text-sm leading-relaxed text-[var(--text-primary)]">
                             {previewQuestion}
@@ -1922,9 +1930,9 @@ export default function MockMeetingsPage() {
                       )}
 
                       {latestSignalNote && (
-                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-1">
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                            Candidate Signal
+                        <div className="rounded-lg border border-[var(--positive-border)] bg-[var(--positive-muted)] p-3.5 space-y-1">
+                          <p className="text-xs font-medium text-[var(--positive)]">
+                            Candidate signal
                           </p>
                           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                             {latestSignalNote}
@@ -1935,26 +1943,26 @@ export default function MockMeetingsPage() {
                       {(activeBrief.roleDescription ||
                         activeBrief.personalFocus ||
                         activeBrief.focusTopics) && (
-                        <div className="rounded-xl border border-border-subtle bg-surface-2 p-3 text-xs space-y-1 text-[var(--text-secondary)]">
+                        <div className="rounded-lg border border-border-subtle bg-surface-3 p-3 text-xs space-y-1 text-[var(--text-secondary)]">
                           {activeBrief.roleDescription && (
                             <p>
-                              <strong className="text-[var(--text-primary)]">
-                                Role Scope:
+                              <strong className="font-medium text-[var(--text-primary)]">
+                                Role scope:
                               </strong>{" "}
                               {activeBrief.roleDescription}
                             </p>
                           )}
                           {activeBrief.personalFocus && (
                             <p>
-                              <strong className="text-[var(--text-primary)]">
-                                Personal &amp; Mindset:
+                              <strong className="font-medium text-[var(--text-primary)]">
+                                Personal &amp; mindset:
                               </strong>{" "}
                               {activeBrief.personalFocus}
                             </p>
                           )}
                           {activeBrief.focusTopics && (
                             <p>
-                              <strong className="text-[var(--text-primary)]">
+                              <strong className="font-medium text-[var(--text-primary)]">
                                 Topics:
                               </strong>{" "}
                               {activeBrief.focusTopics}

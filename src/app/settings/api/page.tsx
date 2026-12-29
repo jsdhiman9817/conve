@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Loader2,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -279,16 +278,15 @@ export default function ApiSettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="API Settings"
-        description="Paste your API key and test the connection. Provider routing, model selection, and streaming are configured automatically."
+        description="Paste your API key and test the connection. Provider routing and model selection are configured automatically."
       />
 
       <div className="card-muted flex items-start gap-3 p-4 text-xs text-[var(--text-secondary)]">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
         <p>
-          Your API keys are encrypted on the backend and never exposed to browser
-          JavaScript or stored in <code className="text-[var(--text-primary)]">localStorage</code>.
-          Keys are sent only to your selected provider, and you pay your chosen provider
-          directly.
+          API keys are encrypted on the backend and never exposed to browser JavaScript or stored in{" "}
+          <code className="font-mono text-[var(--text-primary)]">localStorage</code>.
+          Keys are sent only to your selected provider.
         </p>
       </div>
 
@@ -298,19 +296,22 @@ export default function ApiSettingsPage() {
         {/* AI Provider Auto-Setup */}
         <div className="card p-5 space-y-5">
           <div>
-            <h2 className="text-base font-semibold">AI Assistant Provider</h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Enter your API key—we validate it and configure the best streaming model
-              automatically.
+            <h2 className="text-base font-medium">AI assistant provider</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Enter your API key to validate and select the fastest compatible streaming model.
             </p>
           </div>
 
           <form onSubmit={handleConnectAI} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label
+                htmlFor="ai-provider-select"
+                className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+              >
                 Provider
               </label>
               <select
+                id="ai-provider-select"
                 value={aiProvider}
                 onChange={(e) => {
                   setAiProvider(e.target.value);
@@ -329,17 +330,21 @@ export default function ApiSettingsPage() {
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-xs font-medium text-[var(--text-secondary)]">
-                  API Key
+                <label
+                  htmlFor="ai-api-key"
+                  className="text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  API key
                 </label>
                 {detectedPreview && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
-                    <Sparkles className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent-text)]">
+                    <span className="status-dot bg-[var(--accent)]" aria-hidden="true" />
                     Detected: {detectedPreview.label}
                   </span>
                 )}
               </div>
               <input
+                id="ai-api-key"
                 type="password"
                 autoComplete="off"
                 value={aiKey}
@@ -351,10 +356,14 @@ export default function ApiSettingsPage() {
 
             {requiresCustomUrl && (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+                <label
+                  htmlFor="ai-base-url"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+                >
                   Base URL
                 </label>
                 <input
+                  id="ai-base-url"
                   type="url"
                   required
                   value={aiBaseUrl}
@@ -367,16 +376,17 @@ export default function ApiSettingsPage() {
 
             {aiFeedback && (
               <div
-                className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-xs ${
+                role="status"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
                   aiFeedback.ok
-                    ? "bg-emerald-500/10 text-emerald-300"
-                    : "bg-rose-500/10 text-rose-300"
+                    ? "border-[var(--positive-border)] bg-[var(--positive-muted)] text-[var(--positive)]"
+                    : "border-[var(--negative-border)] bg-[var(--negative-muted)] text-[var(--negative)]"
                 }`}
               >
                 {aiFeedback.ok ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                 ) : (
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                 )}
                 <span>{aiFeedback.text}</span>
               </div>
@@ -384,18 +394,18 @@ export default function ApiSettingsPage() {
 
             <button type="submit" disabled={aiBusy} className="btn-primary w-full">
               {aiBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
               ) : (
-                <Zap className="h-4 w-4" />
+                <Zap className="h-4 w-4" strokeWidth={1.5} />
               )}
-              {aiBusy ? "Testing & Configuring..." : "Test Connection"}
+              {aiBusy ? "Testing connection" : "Test connection"}
             </button>
           </form>
 
           {/* Saved AI Providers */}
           <div className="border-t border-border-subtle pt-4 space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Saved AI Connections ({savedAiConfigs.length})
+            <h3 className="text-xs font-medium text-[var(--text-secondary)]">
+              Saved AI connections ({savedAiConfigs.length})
             </h3>
             {savedAiConfigs.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
@@ -406,24 +416,24 @@ export default function ApiSettingsPage() {
                 {savedAiConfigs.map((cfg) => (
                   <div
                     key={cfg.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-3 px-3 py-2.5"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-semibold">
+                        <span className="truncate text-xs font-medium">
                           {getProviderDisplayName("ai", cfg.provider)}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${
                             cfg.last_test_status === "connected"
-                              ? "bg-emerald-500/15 text-emerald-400"
-                              : "bg-rose-500/15 text-rose-400"
+                              ? "bg-[var(--positive-muted)] text-[var(--positive)]"
+                              : "bg-[var(--negative-muted)] text-[var(--negative)]"
                           }`}
                         >
                           {cfg.last_test_status === "connected" ? "Connected" : "Error"}
                         </span>
                       </div>
-                      <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                      <p className="font-mono text-xs text-[var(--text-muted)]">
                         {cfg.key_preview}
                       </p>
                     </div>
@@ -435,9 +445,9 @@ export default function ApiSettingsPage() {
                         onClick={() =>
                           handleRetestSaved("ai", cfg.provider, cfg.base_url)
                         }
-                        className="btn-secondary px-2.5 py-1 text-[11px]"
+                        className="btn-secondary h-7 px-2.5 text-xs"
                       >
-                        Test Connection
+                        Test
                       </button>
                       <button
                         type="button"
@@ -446,17 +456,17 @@ export default function ApiSettingsPage() {
                           setAiBaseUrl(cfg.base_url || "");
                           setAiFeedback(null);
                         }}
-                        className="btn-ghost px-2 py-1 text-[11px]"
+                        className="btn-ghost h-7 px-2 text-xs"
                       >
                         Replace
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRemove("ai", cfg.provider)}
-                        className="btn-ghost p-1.5 text-rose-400"
+                        className="btn-ghost h-7 w-7 p-0 text-[var(--negative)]"
                         aria-label={`Remove ${cfg.provider}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
                     </div>
                   </div>
@@ -469,19 +479,22 @@ export default function ApiSettingsPage() {
         {/* Speech Recognition Auto-Setup */}
         <div className="card p-5 space-y-5">
           <div>
-            <h2 className="text-base font-semibold">Speech Recognition Provider</h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Choose how live microphone speech is transcribed, or use Browser Web
-              Speech with no API key.
+            <h2 className="text-base font-medium">Speech recognition provider</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Choose how live microphone speech is transcribed, or use Browser Web Speech with no key.
             </p>
           </div>
 
           <form onSubmit={handleConnectSTT} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
+              <label
+                htmlFor="stt-provider-select"
+                className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+              >
                 Provider
               </label>
               <select
+                id="stt-provider-select"
                 value={sttProvider}
                 onChange={(e) => {
                   setSttProvider(e.target.value);
@@ -499,40 +512,45 @@ export default function ApiSettingsPage() {
 
             {sttRequiresKey ? (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                  API Key
+                <label
+                  htmlFor="stt-api-key"
+                  className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+                >
+                  API key
                 </label>
                 <input
+                  id="stt-api-key"
                   type="password"
                   autoComplete="off"
                   value={sttKey}
                   onChange={(e) => setSttKey(e.target.value)}
                   placeholder={
                     sttProvider.startsWith("openai")
-                      ? "Optional if OpenAI is already connected"
+                      ? "Optional if OpenAI is connected"
                       : "Paste your API key"
                   }
                   className="input-field font-mono text-xs"
                 />
               </div>
             ) : (
-              <div className="rounded-lg bg-surface-2 px-3 py-2.5 text-xs text-[var(--text-secondary)]">
+              <div className="rounded-lg border border-border-subtle bg-surface-3 px-3 py-2.5 text-xs text-[var(--text-secondary)]">
                 No API key required. Uses your browser&apos;s built-in speech engine.
               </div>
             )}
 
             {sttFeedback && (
               <div
-                className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-xs ${
+                role="status"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
                   sttFeedback.ok
-                    ? "bg-emerald-500/10 text-emerald-300"
-                    : "bg-rose-500/10 text-rose-300"
+                    ? "border-[var(--positive-border)] bg-[var(--positive-muted)] text-[var(--positive)]"
+                    : "border-[var(--negative-border)] bg-[var(--negative-muted)] text-[var(--negative)]"
                 }`}
               >
                 {sttFeedback.ok ? (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                 ) : (
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
                 )}
                 <span>{sttFeedback.text}</span>
               </div>
@@ -540,46 +558,46 @@ export default function ApiSettingsPage() {
 
             <button type="submit" disabled={sttBusy} className="btn-primary w-full">
               {sttBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
               ) : (
-                <Zap className="h-4 w-4" />
+                <Zap className="h-4 w-4" strokeWidth={1.5} />
               )}
-              {sttBusy ? "Testing Connection..." : "Test Connection"}
+              {sttBusy ? "Testing connection" : "Test connection"}
             </button>
           </form>
 
           {/* Saved STT Providers */}
           <div className="border-t border-border-subtle pt-4 space-y-2.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Saved Speech Connections ({savedSttConfigs.length})
+            <h3 className="text-xs font-medium text-[var(--text-secondary)]">
+              Saved speech connections ({savedSttConfigs.length})
             </h3>
             {savedSttConfigs.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
-                Using Browser Web Speech by default (no key required).
+                Using Browser Web Speech by default.
               </p>
             ) : (
               <div className="space-y-2">
                 {savedSttConfigs.map((cfg) => (
                   <div
                     key={cfg.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2.5"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-3 px-3 py-2.5"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-semibold">
+                        <span className="truncate text-xs font-medium">
                           {getProviderDisplayName("stt", cfg.provider)}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
                             cfg.last_test_status === "connected"
-                              ? "bg-emerald-500/15 text-emerald-400"
-                              : "bg-rose-500/15 text-rose-400"
+                              ? "bg-[var(--positive-muted)] text-[var(--positive)]"
+                              : "bg-[var(--negative-muted)] text-[var(--negative)]"
                           }`}
                         >
                           {cfg.last_test_status === "connected" ? "Connected" : "Error"}
                         </span>
                       </div>
-                      <p className="font-mono text-[11px] text-[var(--text-muted)]">
+                      <p className="font-mono text-xs text-[var(--text-muted)]">
                         {cfg.key_preview}
                       </p>
                     </div>
@@ -589,17 +607,17 @@ export default function ApiSettingsPage() {
                         type="button"
                         disabled={sttBusy}
                         onClick={() => handleRetestSaved("stt", cfg.provider)}
-                        className="btn-secondary px-2.5 py-1 text-[11px]"
+                        className="btn-secondary h-7 px-2.5 text-xs"
                       >
-                        Test Connection
+                        Test
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRemove("stt", cfg.provider)}
-                        className="btn-ghost p-1.5 text-rose-400"
+                        className="btn-ghost h-7 w-7 p-0 text-[var(--negative)]"
                         aria-label={`Remove ${cfg.provider}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
                     </div>
                   </div>

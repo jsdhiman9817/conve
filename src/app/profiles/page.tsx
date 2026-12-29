@@ -129,7 +129,7 @@ export default function ProfilesPage() {
               onClick={() => setShowArchived((v) => !v)}
               className="btn-secondary"
             >
-              {showArchived ? "Hide Archived" : "Show Archived"}
+              {showArchived ? "Hide archived" : "Show archived"}
             </button>
             <button
               type="button"
@@ -139,8 +139,8 @@ export default function ProfilesPage() {
               }}
               className="btn-primary"
             >
-              <Plus className="h-4 w-4" />
-              New AI Profile
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New profile
             </button>
           </>
         }
@@ -149,11 +149,11 @@ export default function ProfilesPage() {
       {error && <ErrorBanner message={error} onRetry={loadProfiles} />}
 
       {loading ? (
-        <LoadingState label="Loading AI profiles..." />
+        <LoadingState label="Loading profiles..." />
       ) : profiles.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="No AI profiles yet"
+          title="No profiles yet"
           description="Create a dedicated profile with your organization details, conversation objectives, and speaking preferences."
           action={
             <button
@@ -164,8 +164,8 @@ export default function ProfilesPage() {
               }}
               className="btn-primary"
             >
-              <Plus className="h-4 w-4" />
-              Create AI Profile
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              Create profile
             </button>
           }
         />
@@ -177,11 +177,11 @@ export default function ProfilesPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="truncate text-base font-semibold">
+                      <h3 className="truncate text-base font-medium text-[var(--text-primary)]">
                         {profile.name}
                       </h3>
                       {profile.is_archived && (
-                        <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
+                        <span className="rounded-md border border-border-subtle bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                           Archived
                         </span>
                       )}
@@ -189,10 +189,10 @@ export default function ProfilesPage() {
                     <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
                       {[profile.organization_name, profile.user_role]
                         .filter(Boolean)
-                        .join(" · ") || "Personal Profile"}
+                        .join(" · ") || "Personal profile"}
                     </p>
                   </div>
-                  <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+                  <span className="shrink-0 tabular-nums text-[11px] text-[var(--text-muted)]">
                     {formatRelativeDate(profile.updated_at)}
                   </span>
                 </div>
@@ -204,13 +204,13 @@ export default function ProfilesPage() {
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[var(--text-secondary)]">
+                  <span className="rounded-md border border-border-subtle bg-surface-3 px-2 py-0.5 text-[var(--text-secondary)]">
                     {profile.preferred_language}
                   </span>
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[var(--text-secondary)]">
-                    {profile.english_complexity.replace("_", " ")}
+                  <span className="rounded-md border border-border-subtle bg-surface-3 px-2 py-0.5 text-[var(--text-secondary)]">
+                    {profile.english_complexity.replaceAll("_", " ")}
                   </span>
-                  <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[var(--text-secondary)]">
+                  <span className="rounded-md border border-border-subtle bg-surface-3 px-2 py-0.5 text-[var(--text-secondary)]">
                     {profile.response_length}
                   </span>
                 </div>
@@ -222,29 +222,29 @@ export default function ProfilesPage() {
                     href={`/knowledge?profileId=${profile.id}`}
                     className="btn-secondary px-2.5 py-1.5 text-xs"
                   >
-                    <BookOpen className="h-3.5 w-3.5" />
+                    <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Knowledge
                   </Link>
                   <Link
                     href={`/readiness?profileId=${profile.id}`}
                     className="btn-secondary px-2.5 py-1.5 text-xs"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Readiness
                   </Link>
                   <Link
                     href={`/prep?profileId=${profile.id}`}
                     className="btn-secondary px-2.5 py-1.5 text-xs"
                   >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    Prep Chat
+                    <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Prep chat
                   </Link>
                   <Link
                     href={`/live?profileId=${profile.id}`}
                     className="btn-primary px-2.5 py-1.5 text-xs"
                   >
-                    <Radio className="h-3.5 w-3.5" />
-                    Go Live
+                    <Radio className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Go live
                   </Link>
                 </div>
 
@@ -257,7 +257,7 @@ export default function ProfilesPage() {
                     }}
                     className="btn-ghost px-2 py-1 text-xs"
                   >
-                    <Edit3 className="h-3.5 w-3.5" />
+                    <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Edit
                   </button>
                   <button
@@ -265,7 +265,7 @@ export default function ProfilesPage() {
                     onClick={() => handleDuplicate(profile)}
                     className="btn-ghost px-2 py-1 text-xs"
                   >
-                    <Copy className="h-3.5 w-3.5" />
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Duplicate
                   </button>
                   <button
@@ -275,12 +275,12 @@ export default function ProfilesPage() {
                   >
                     {profile.is_archived ? (
                       <>
-                        <ArchiveRestore className="h-3.5 w-3.5" />
+                        <ArchiveRestore className="h-3.5 w-3.5" strokeWidth={1.5} />
                         Restore
                       </>
                     ) : (
                       <>
-                        <Archive className="h-3.5 w-3.5" />
+                        <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
                         Archive
                       </>
                     )}
@@ -288,9 +288,9 @@ export default function ProfilesPage() {
                   <button
                     type="button"
                     onClick={() => handleDelete(profile)}
-                    className="btn-ghost px-2 py-1 text-xs text-rose-400 hover:text-rose-300"
+                    className="btn-ghost px-2 py-1 text-xs text-[var(--negative)] hover:bg-[var(--negative-muted)]"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Delete
                   </button>
                 </div>
