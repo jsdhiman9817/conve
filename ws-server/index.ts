@@ -196,7 +196,7 @@ wss.on("connection", (clientWs, req) => {
         if (msg.provider === "deepgram") {
           const lang = encodeURIComponent(msg.language || "en-US");
           const dgUrl =
-            `wss://api.deepgram.com/v1/listen?model=nova-2&encoding=linear16&sample_rate=16000&channels=1&interim_results=true&punctuate=true&smart_format=true&diarize=true&endpointing=800&language=${lang}`;
+            `wss://api.deepgram.com/v1/listen?model=nova-2&encoding=linear16&sample_rate=16000&channels=1&interim_results=true&punctuate=true&smart_format=true&diarize=true&endpointing=500&language=${lang}`;
 
           upstreamWs = new WebSocket(dgUrl, {
             headers: { Authorization: `Token ${apiKey}` },
@@ -287,8 +287,8 @@ wss.on("connection", (clientWs, req) => {
                   turn_detection: {
                     type: "server_vad",
                     threshold: 0.5,
-                    prefix_padding_ms: 250,
-                    silence_duration_ms: 800,
+                    prefix_padding_ms: 200,
+                    silence_duration_ms: 500,
                   },
                 },
               })

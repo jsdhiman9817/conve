@@ -109,6 +109,8 @@ export const anthropicAdapter: AIProviderAdapter = {
       },
       {
         provider: "anthropic",
+        timeoutMs: options.timeoutMs,
+        maxRetries: options.maxRetries,
         signal: options.signal,
         onRetry: options.onRetry,
       }
@@ -134,24 +136,33 @@ export const anthropicAdapter: AIProviderAdapter = {
   },
 
   async complete(options: AIRequestOptions): Promise<{ text: string }> {
-    const response = await fetch(ANTHROPIC_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": options.apiKey,
-        "anthropic-version": "2023-06-01",
+    const { response } = await resilientFetch(
+      ANTHROPIC_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": options.apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify(
+          toAnthropicBody(
+            options.messages,
+            options.model,
+            false,
+            options.temperature,
+            options.maxTokens
+          )
+        ),
       },
-      body: JSON.stringify(
-        toAnthropicBody(
-          options.messages,
-          options.model,
-          false,
-          options.temperature,
-          options.maxTokens
-        )
-      ),
-      signal: options.signal,
-    });
+      {
+        provider: "anthropic",
+        timeoutMs: options.timeoutMs,
+        maxRetries: options.maxRetries,
+        signal: options.signal,
+        onRetry: options.onRetry,
+      }
+    );
 
     if (!response.ok) {
       const errBody = await response.text().catch(() => "");

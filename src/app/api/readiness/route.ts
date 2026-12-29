@@ -6,7 +6,10 @@ import {
   formatProfileSummaryBlock,
   toRetrievedFromItems,
 } from "@/lib/knowledge/retriever";
-import { resolveAICredential } from "@/lib/services/api-config";
+import {
+  getCachedAICredential,
+  getCachedProfile,
+} from "@/lib/live/context-cache";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { safeJsonParse } from "@/lib/utils";
 import type { AIProfile, KnowledgeItem, ReadinessChecklistItem } from "@/types/domain";
@@ -74,38 +77,45 @@ export async function POST(request: Request) {
 
   const { profileId, provider, model } = parsed.data;
 
-  const { data: profile } = await supabase
-    .from("ai_profiles")
-    .select("*")
-    .eq("id", profileId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found." }, { status: 404 });
-  }
-
-  const [{ data: items }, { data: docs }] = await Promise.all([
-    supabase
-      .from("knowledge_items")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("profile_id", profileId),
-    supabase
-      .from("knowledge_documents")
-      .select("id, file_name, classification, status, chunk_count")
-      .eq("user_id", user.id)
-      .eq("profile_id", profileId),
-  ]);
-
+  let profile: AIProfile | null;
+  let items: KnowledgeItem[] | null;
+  let docs: Array<{
+    id: string;
+    file_name: string;
+    classification: string;
+    status: string;
+    chunk_count: number;
+  }> | null;
   let credential;
+
   try {
-    credential = await resolveAICredential(supabase, user.id, provider, model);
+    const [profRes, itemsRes, docsRes, credRes] = await Promise.all([
+      getCachedProfile(supabase, user.id, profileId),
+      supabase
+        .from("knowledge_items")
+        .select("*")
+        .eq("user_id", user.id)
+        .eq("profile_id", profileId),
+      supabase
+        .from("knowledge_documents")
+        .select("id, file_name, classification, status, chunk_count")
+        .eq("user_id", user.id)
+        .eq("profile_id", profileId),
+      getCachedAICredential(supabase, user.id, provider, model),
+    ]);
+    profile = profRes;
+    items = itemsRes.data as KnowledgeItem[] | null;
+    docs = docsRes.data;
+    credential = credRes;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "No AI API key configured." },
       { status: 400 }
     );
+  }
+
+  if (!profile) {
+    return NextResponse.json({ error: "Profile not found." }, { status: 404 });
   }
 
   const knowledgeList = (items ?? []) as KnowledgeItem[];
@@ -169,6 +179,8 @@ Return ONLY valid JSON matching this exact shape (no markdown code fences):
     ],
     temperature: 0.2,
     maxTokens: 1800,
+    lowLatency: true,
+    timeoutMs: 15_000,
   });
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);

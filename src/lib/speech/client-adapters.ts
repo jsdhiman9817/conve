@@ -147,7 +147,7 @@ export class WhisperChunkedSpeechClient implements SpeechRecognitionClient {
     this.callbacks.onStatusChange("connected");
     this.timer = setInterval(() => {
       void this.flush();
-    }, 2600);
+    }, 1400);
   }
 
   pushAudio(pcm16: ArrayBuffer) {

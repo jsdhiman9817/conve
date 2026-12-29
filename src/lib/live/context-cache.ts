@@ -1,12 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ResolvedAICredential } from "@/lib/services/api-config";
-import { resolveAICredential } from "@/lib/services/api-config";
+import type {
+  ResolvedAICredential,
+  ResolvedSTTCredential,
+} from "@/lib/services/api-config";
+import {
+  resolveAICredential,
+  resolveEmbeddingCredential,
+  resolveSTTCredential,
+} from "@/lib/services/api-config";
 import type {
   AIProfile,
   AIProviderId,
   KnowledgeClassification,
   MockSession,
   RetrievedKnowledge,
+  STTProviderId,
 } from "@/types/domain";
 
 interface CachedEntry<T> {
@@ -14,12 +22,17 @@ interface CachedEntry<T> {
   expiresAt: number;
 }
 
-const PROFILE_TTL_MS = 120_000;
-const CREDENTIAL_TTL_MS = 120_000;
-const KNOWLEDGE_TTL_MS = 90_000;
+const PROFILE_TTL_MS = 300_000;
+const CREDENTIAL_TTL_MS = 300_000;
+const KNOWLEDGE_TTL_MS = 300_000;
 
 const profileCache = new Map<string, CachedEntry<AIProfile>>();
 const credentialCache = new Map<string, CachedEntry<ResolvedAICredential>>();
+const sttCredentialCache = new Map<string, CachedEntry<ResolvedSTTCredential>>();
+const embeddingCredentialCache = new Map<
+  string,
+  CachedEntry<{ provider: "openai" | "gemini"; apiKey: string } | null>
+>();
 const mockSessionCache = new Map<string, CachedEntry<MockSession>>();
 const knowledgeSnapshotCache = new Map<
   string,
@@ -63,6 +76,10 @@ export function invalidateCredentialCache(userId: string) {
   for (const k of credentialCache.keys()) {
     if (k.startsWith(`${userId}:`)) credentialCache.delete(k);
   }
+  for (const k of sttCredentialCache.keys()) {
+    if (k.startsWith(`${userId}:`)) sttCredentialCache.delete(k);
+  }
+  embeddingCredentialCache.delete(userId);
 }
 
 export function setCachedMockSession(userId: string, session: MockSession) {
@@ -134,6 +151,61 @@ export async function getCachedAICredential(
     expiresAt: Date.now() + CREDENTIAL_TTL_MS,
   });
   return resolved;
+}
+
+export async function getCachedSTTCredential(
+  supabase: SupabaseClient,
+  userId: string,
+  provider: STTProviderId
+): Promise<ResolvedSTTCredential> {
+  const cacheKey = `${userId}:${provider}`;
+  const cached = getFresh(sttCredentialCache, cacheKey);
+  if (cached) return cached;
+
+  const resolved = await resolveSTTCredential(supabase, userId, provider);
+  sttCredentialCache.set(cacheKey, {
+    value: resolved,
+    expiresAt: Date.now() + CREDENTIAL_TTL_MS,
+  });
+  return resolved;
+}
+
+export async function getCachedEmbeddingCredential(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<{ provider: "openai" | "gemini"; apiKey: string } | null> {
+  const entry = embeddingCredentialCache.get(userId);
+  if (entry && entry.expiresAt > Date.now()) {
+    return entry.value;
+  }
+  const resolved = await resolveEmbeddingCredential(supabase, userId);
+  embeddingCredentialCache.set(userId, {
+    value: resolved,
+    expiresAt: Date.now() + CREDENTIAL_TTL_MS,
+  });
+  return resolved;
+}
+
+export function getCachedKnowledgeSnapshotSize(
+  userId: string,
+  profileId: string
+): number | null {
+  const snapshot = getFresh(knowledgeSnapshotCache, `${userId}:${profileId}`);
+  return snapshot ? snapshot.length : null;
+}
+
+export async function warmProfileLiveContext(
+  supabase: SupabaseClient,
+  userId: string,
+  profileId: string,
+  provider?: AIProviderId | null,
+  model?: string | null
+): Promise<void> {
+  await Promise.all([
+    getCachedProfile(supabase, userId, profileId).catch(() => null),
+    getCachedAICredential(supabase, userId, provider, model).catch(() => null),
+    retrieveFastLiveKnowledge(supabase, userId, profileId, "", 1).catch(() => []),
+  ]);
 }
 
 const TOKEN_STOPWORDS = new Set([

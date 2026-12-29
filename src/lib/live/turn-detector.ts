@@ -401,14 +401,17 @@ export function shouldStitchWithPreviousUtterance(params: {
  */
 export function computeFinalizeHoldMs(text: string): number {
   const cleaned = text.trim();
-  if (!cleaned) return 600;
+  if (!cleaned) return 450;
   if (/\b(and|or|so|about|like|with|for|to)\s*$/i.test(cleaned)) {
-    return 1500;
+    return 1450;
   }
   if (cleaned.endsWith("?")) {
-    return 850;
+    return 450;
   }
-  return 1300;
+  if (cleaned.endsWith(".") || cleaned.endsWith("!")) {
+    return 500;
+  }
+  return 1200;
 }
 
 export function mergeStitchedUtterance(previousText: string, nextText: string): string {

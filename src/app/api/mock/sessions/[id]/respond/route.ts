@@ -7,11 +7,15 @@ import {
   retrieveProfileContext,
   TRUTHFULNESS_CORE_DIRECTIVE,
 } from "@/lib/knowledge/retriever";
+import {
+  getCachedAICredential,
+  getCachedMockSession,
+  getCachedProfile,
+} from "@/lib/live/context-cache";
 import { parseInterviewerBrief } from "@/lib/mock/interviewer";
-import { resolveAICredential } from "@/lib/services/api-config";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { safeJsonParse } from "@/lib/utils";
-import type { AIProfile, MockFeedback } from "@/types/domain";
+import type { AIProfile, MockFeedback, MockSession } from "@/types/domain";
 
 const respondSchema = z
   .object({
@@ -45,43 +49,29 @@ export async function POST(
     return NextResponse.json({ error: "Invalid answer payload." }, { status: 400 });
   }
 
-  const { data: session } = await supabase
-    .from("mock_sessions")
-    .select("*")
-    .eq("id", sessionId)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!session) {
-    return NextResponse.json({ error: "Mock session not found." }, { status: 404 });
-  }
-
-  const { data: profile } = await supabase
-    .from("ai_profiles")
-    .select("*")
-    .eq("id", session.profile_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    return NextResponse.json({ error: "Profile not found." }, { status: 404 });
-  }
-
-  const { data: existingTurns } = await supabase
-    .from("mock_turns")
-    .select("*")
-    .eq("session_id", sessionId)
-    .eq("user_id", user.id)
-    .order("turn_index", { ascending: true });
-
+  let session: MockSession | null;
+  let existingTurns;
   let credential;
+
   try {
-    credential = await resolveAICredential(
-      supabase,
-      user.id,
-      parsed.data.provider,
-      parsed.data.model
-    );
+    const [sessRes, turnsRes, credRes] = await Promise.all([
+      getCachedMockSession(supabase, user.id, sessionId),
+      supabase
+        .from("mock_turns")
+        .select("*")
+        .eq("session_id", sessionId)
+        .eq("user_id", user.id)
+        .order("turn_index", { ascending: true }),
+      getCachedAICredential(
+        supabase,
+        user.id,
+        parsed.data.provider,
+        parsed.data.model
+      ),
+    ]);
+    session = sessRes;
+    existingTurns = turnsRes.data;
+    credential = credRes;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "No AI API key configured." },
@@ -89,17 +79,28 @@ export async function POST(
     );
   }
 
+  if (!session) {
+    return NextResponse.json({ error: "Mock session not found." }, { status: 404 });
+  }
+
   const turns = existingTurns ?? [];
   const lastPartnerQuestion =
     [...turns].reverse().find((t) => t.speaker === "partner")?.content ?? "";
 
-  const contextItems = await retrieveProfileContext(
-    supabase,
-    user.id,
-    profile.id,
-    `${lastPartnerQuestion} ${parsed.data.answer} ${session.scenario_notes || ""}`,
-    6
-  );
+  const [profile, contextItems] = await Promise.all([
+    getCachedProfile(supabase, user.id, session.profile_id),
+    retrieveProfileContext(
+      supabase,
+      user.id,
+      session.profile_id,
+      `${lastPartnerQuestion} ${parsed.data.answer} ${session.scenario_notes || ""}`,
+      6
+    ),
+  ]);
+
+  if (!profile) {
+    return NextResponse.json({ error: "Profile not found." }, { status: 404 });
+  }
 
   const adapter = getAIAdapter(credential.provider);
   const nextIdx = turns.length;
@@ -159,6 +160,8 @@ ${turns
       ],
       temperature: 0.7,
       maxTokens: 200,
+      lowLatency: true,
+      timeoutMs: 10_000,
     });
 
     const { data: partnerTurn, error: partnerErr } = await supabase
@@ -293,6 +296,8 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     ],
     temperature: 0.4,
     maxTokens: 1200,
+    lowLatency: true,
+    timeoutMs: 14_000,
   });
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -322,43 +327,40 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     parsedAI.next_partner_question?.trim() ||
     "Thank you for explaining that. Could you share a specific example or measurable outcome from your work?";
 
-  const { data: userTurn, error: userErr } = await supabase
-    .from("mock_turns")
-    .insert({
-      user_id: user.id,
-      session_id: sessionId,
-      turn_index: nextIdx,
-      speaker: "user",
-      content: parsed.data.answer.trim(),
-      feedback,
-    })
-    .select("*")
-    .single();
+  const [turnsInsertRes] = await Promise.all([
+    supabase
+      .from("mock_turns")
+      .insert([
+        {
+          user_id: user.id,
+          session_id: sessionId,
+          turn_index: nextIdx,
+          speaker: "user",
+          content: parsed.data.answer.trim(),
+          feedback,
+        },
+        {
+          user_id: user.id,
+          session_id: sessionId,
+          turn_index: nextIdx + 1,
+          speaker: "partner",
+          content: nextQuestion,
+        },
+      ])
+      .select("*"),
+    supabase
+      .from("mock_sessions")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", sessionId),
+  ]);
 
-  if (userErr) {
-    return NextResponse.json({ error: userErr.message }, { status: 500 });
+  if (turnsInsertRes.error) {
+    return NextResponse.json({ error: turnsInsertRes.error.message }, { status: 500 });
   }
 
-  const { data: partnerTurn, error: partnerErr } = await supabase
-    .from("mock_turns")
-    .insert({
-      user_id: user.id,
-      session_id: sessionId,
-      turn_index: nextIdx + 1,
-      speaker: "partner",
-      content: nextQuestion,
-    })
-    .select("*")
-    .single();
-
-  if (partnerErr) {
-    return NextResponse.json({ error: partnerErr.message }, { status: 500 });
-  }
-
-  await supabase
-    .from("mock_sessions")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", sessionId);
+  const inserted = turnsInsertRes.data ?? [];
+  const userTurn = inserted.find((t) => t.speaker === "user") ?? inserted[0];
+  const partnerTurn = inserted.find((t) => t.speaker === "partner") ?? inserted[1];
 
   return NextResponse.json({ userTurn, partnerTurn });
 }

@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAIAdapter } from "@/lib/ai/registry";
-import { resolveEmbeddingCredential } from "@/lib/services/api-config";
+import {
+  getCachedEmbeddingCredential,
+  getCachedKnowledgeSnapshotSize,
+} from "@/lib/live/context-cache";
 import type {
   AIProfile,
   KnowledgeClassification,
@@ -8,17 +11,49 @@ import type {
   RetrievedKnowledge,
 } from "@/types/domain";
 
+const EMBEDDING_CACHE_TTL_MS = 300_000;
+const EMBEDDING_CACHE_MAX = 200;
+const queryEmbeddingCache = new Map<
+  string,
+  { vector: number[]; expiresAt: number }
+>();
+
 export async function generateEmbeddingIfAvailable(
   supabase: SupabaseClient,
   userId: string,
   text: string
 ): Promise<number[] | null> {
+  const normalized = text.trim().toLowerCase().slice(0, 500);
+  if (!normalized) return null;
+
   try {
-    const cred = await resolveEmbeddingCredential(supabase, userId);
+    const cred = await getCachedEmbeddingCredential(supabase, userId);
     if (!cred) return null;
+
+    const cacheKey = `${cred.provider}:${normalized}`;
+    const cached = queryEmbeddingCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.vector;
+    }
+
     const adapter = getAIAdapter(cred.provider);
     if (!adapter.generateEmbedding) return null;
-    return await adapter.generateEmbedding({ apiKey: cred.apiKey, text });
+
+    const vector = await adapter.generateEmbedding({
+      apiKey: cred.apiKey,
+      text: normalized,
+      signal: AbortSignal.timeout(1200),
+    });
+
+    if (queryEmbeddingCache.size >= EMBEDDING_CACHE_MAX) {
+      const oldestKey = queryEmbeddingCache.keys().next().value;
+      if (oldestKey) queryEmbeddingCache.delete(oldestKey);
+    }
+    queryEmbeddingCache.set(cacheKey, {
+      vector,
+      expiresAt: Date.now() + EMBEDDING_CACHE_TTL_MS,
+    });
+    return vector;
   } catch {
     return null;
   }
@@ -31,6 +66,12 @@ export async function retrieveProfileContext(
   queryText: string,
   matchCount = 8
 ): Promise<RetrievedKnowledge[]> {
+  // Fast short-circuit if warm snapshot proves profile has 0 knowledge items/chunks
+  const cachedSize = getCachedKnowledgeSnapshotSize(userId, profileId);
+  if (cachedSize === 0) {
+    return [];
+  }
+
   const queryEmbedding = queryText.trim()
     ? await generateEmbeddingIfAvailable(supabase, userId, queryText)
     : null;

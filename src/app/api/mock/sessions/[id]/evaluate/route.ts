@@ -116,6 +116,8 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     ],
     temperature: 0.3,
     maxTokens: 700,
+    lowLatency: true,
+    timeoutMs: 14_000,
   });
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);

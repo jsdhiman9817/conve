@@ -119,6 +119,8 @@ describe("Semantic Checkpoints & Instant Response Preview", () => {
     expect(computeFinalizeHoldMs("Tell me about yourself")).toBeGreaterThanOrEqual(
       1200
     );
+    expect(computeFinalizeHoldMs("What is your budget?")).toBeLessThanOrEqual(500);
+    expect(computeFinalizeHoldMs("Here is our pricing tier.")).toBeLessThanOrEqual(550);
     expect(
       shouldStitchWithPreviousUtterance({
         previousText: "Tell me about yourself",

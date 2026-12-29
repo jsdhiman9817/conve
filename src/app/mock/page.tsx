@@ -321,9 +321,11 @@ export default function MockMeetingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening]);
 
-  // Smooth auto-scroll on transcript panel
+  // Instant auto-scroll on partial transcript updates, smooth on finalized turns
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    transcriptEndRef.current?.scrollIntoView({
+      behavior: partialText || liveBufferText ? "auto" : "smooth",
+    });
   }, [turns, partialText, liveBufferText]);
 
   useEffect(() => {
@@ -657,13 +659,13 @@ export default function MockMeetingsPage() {
           if (decision.stage === "stage_a_instant_draft") {
             stageADraftedRef.current = true;
             if (draftDebounceRef.current) clearTimeout(draftDebounceRef.current);
-            // Snappy 120ms debounce so live preview appears almost immediately
+            // Ultra-snappy 80ms debounce so live preview begins immediately
             draftDebounceRef.current = setTimeout(() => {
               void triggerNextQuestionStream(effectiveAnswer, {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 120);
+            }, 80);
           } else if (
             decision.stage === "stage_b_refine" &&
             hasMaterialTopicShift(activeDraftInputRef.current, effectiveAnswer)
@@ -674,7 +676,7 @@ export default function MockMeetingsPage() {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 150);
+            }, 110);
           }
         }
         return;

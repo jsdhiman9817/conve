@@ -354,10 +354,12 @@ export default function LiveRoomPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionActive]);
 
-  // Auto-scroll transcript
+  // Auto-scroll transcript without layout-janking smooth animation on rapid partials
   useEffect(() => {
     if (settings?.auto_scroll_transcript !== false) {
-      transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      transcriptEndRef.current?.scrollIntoView({
+        behavior: partialText ? "auto" : "smooth",
+      });
     }
   }, [turns, partialText, settings?.auto_scroll_transcript]);
 
@@ -396,7 +398,7 @@ export default function LiveRoomPage() {
       let streamedContinuation = "";
       const triggerTime = Date.now();
 
-      // Smart timing: show a non-repetitive opening starter only if AI hasn't started streaming within 120ms
+      // Smart timing: show a non-repetitive opening starter only if AI hasn't started streaming within 90ms
       const activeProfile = profilesRef.current.find(
         (p) => p.id === selectedProfileId
       );
@@ -418,7 +420,7 @@ export default function LiveRoomPage() {
             ];
             setStarterPhrase(picked);
           }
-        }, 120);
+        }, 90);
       }
 
       try {
@@ -743,7 +745,7 @@ export default function LiveRoomPage() {
                 startedMs,
                 detectedTopic: decision.detectedTopic,
               });
-            }, 320);
+            }, 110);
           } else if (
             decision.stage === "stage_b_refine" &&
             hasMaterialTopicShift(activeDraftInputRef.current, effectivePartialText)
@@ -757,7 +759,7 @@ export default function LiveRoomPage() {
                 startedMs,
                 detectedTopic: decision.detectedTopic,
               });
-            }, 320);
+            }, 140);
           }
         }
         return;

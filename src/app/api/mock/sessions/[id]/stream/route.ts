@@ -200,26 +200,34 @@ ${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, 
   4) Otherwise: acknowledge briefly and ask the next question. End with "Status: Follow-up".`;
 
   const systemPrompt = isHostMode
-    ? [
-        `You are a Real-Time AI Interview Copilot assisting the interviewer${
-          brief.targetCompany ? ` at ${brief.targetCompany}` : ""
-        }.`,
-        `MANDATORY APPLIED ROLE (HIGHEST PRIORITY):
+    ? isInstantDraft
+      ? [
+          `Real-Time AI Interview Copilot assisting the interviewer${brief.targetCompany ? ` at ${brief.targetCompany}` : ""} for role "${session.counterpart_role}". Never invent company facts.`,
+          `STAGE A PREVIEW (${activePhase.label}): Output ONLY 1 crisp reaction + tentative next question (1-2 short sentences, ${engMeta.label}).${hinglishEnabled ? " Match Hinglish if candidate spoke Hindi/Hinglish." : ""} No Status/Note lines yet.`,
+          `ORG CONTEXT:\n${buildCompactLiveProfileBlock(profile)}`,
+          retrievedFacts.length > 0
+            ? `FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n")
+      : [
+          `You are a Real-Time AI Interview Copilot assisting the interviewer${
+            brief.targetCompany ? ` at ${brief.targetCompany}` : ""
+          }.`,
+          `MANDATORY APPLIED ROLE (HIGHEST PRIORITY):
 - You are strictly interviewing this candidate for the role of: "${session.counterpart_role}".
 - Research & generate questions strictly tailored to "${session.counterpart_role}"—whether technical, marketing, design, operations, management, or any custom role. NEVER default to an unrelated role!
 ${brief.roleDescription ? `- Role Description & Expectations: ${brief.roleDescription}` : ""}
 ${brief.personalFocus ? `- Personal & Mindset Background to Explore (college, work habits, mindset): ${brief.personalFocus}` : ""}
 ${brief.focusTopics ? `- Must-Cover Topics / Skills: ${brief.focusTopics}` : ""}
 ${brief.candidateName ? `- Candidate Name: ${brief.candidateName}` : ""}`,
-        `CURRENT INTERVIEW PHASE & PACING:
+          `CURRENT INTERVIEW PHASE & PACING:
 - Phase: ${activePhase.label} — ${activePhase.guidance}
 ${remainingMinutes !== undefined ? `- Remaining Time: ~${Math.max(1, Math.round(remainingMinutes))} mins (out of ${brief.durationMinutes} mins total). Pace questions cleanly so this stage wraps within time.` : ""}`,
-        TRUTHFULNESS_CORE_DIRECTIVE,
-        conversationRules,
-        isInstantDraft
-          ? `STAGE A — INSTANT PREVIEW:
-- Output ONLY 1 crisp reaction + tentative next question (1-2 short sentences, ${engMeta.label}) relevant to "${session.counterpart_role}" and what the candidate is saying right now. No Status/Note lines yet.`
-          : mode === "easy_english"
+          TRUTHFULNESS_CORE_DIRECTIVE,
+          conversationRules,
+          mode === "easy_english"
             ? `STAGE B — EASY ENGLISH REWRITE:
 - Simplify the current spoken greeting/reaction + question into VERY SIMPLE, short everyday words so it is effortless to read and speak.
 - End with trailing lines:
@@ -231,14 +239,14 @@ Note: <1-line summary>`
 Status: <Appreciated | Corrected | Candidate Question | Follow-up>
 Note: <concise 1-sentence assessment of candidate's answer or question>
 ${mode === "regenerate" ? "- Pick a fresh question angle different from your previous one." : ""}`,
-        `HIRING ORGANIZATION CONTEXT (for answering candidate questions & org alignment):\n${buildCompactLiveProfileBlock(profile)}`,
-        retrievedFacts.length > 0
-          ? `VERIFIED KNOWLEDGE FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
-          : "",
-        ...(mode === "easy_english" ? [] : [alreadyAskedBlock]),
-      ]
-        .filter(Boolean)
-        .join("\n\n")
+          `HIRING ORGANIZATION CONTEXT (for answering candidate questions & org alignment):\n${buildCompactLiveProfileBlock(profile)}`,
+          retrievedFacts.length > 0
+            ? `VERIFIED KNOWLEDGE FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
+            : "",
+          ...(mode === "easy_english" ? [] : [alreadyAskedBlock]),
+        ]
+          .filter(Boolean)
+          .join("\n\n")
     : [
         `You are acting as a real, friendly ${session.counterpart_role} having a natural interview conversation.`,
         conversationRules,
@@ -249,7 +257,7 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
             : `Give brief appreciation or kind correction + ONE next follow-up question (2 sentences total). End with Status: and Note: lines.`,
         `PROFILE:\n${buildCompactLiveProfileBlock(profile)}`,
         `BRIEF:\n${session.scenario_notes || "Standard practice."}`,
-        ...(mode === "easy_english" ? [] : [alreadyAskedBlock]),
+        ...(isInstantDraft || mode === "easy_english" ? [] : [alreadyAskedBlock]),
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -303,8 +311,11 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
-          temperature: isInstantDraft ? 0.25 : 0.4,
+          temperature: isInstantDraft ? 0.2 : 0.4,
           maxTokens: isInstantDraft ? 55 : 175,
+          lowLatency: true,
+          timeoutMs: isInstantDraft ? 6500 : 10_000,
+          maxRetries: isInstantDraft ? 0 : 1,
           signal: request.signal,
           onRetry: (info) => {
             retryCount = info.attempt;
