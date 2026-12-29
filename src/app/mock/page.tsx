@@ -1541,7 +1541,7 @@ export default function MockMeetingsPage() {
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   {/* Panel A: Continuous Live Transcript & Mic Controls */}
-                  <div className="card flex min-h-[400px] flex-col overflow-hidden xl:col-span-6 xl:h-[calc(100dvh-14.5rem)] xl:min-h-[500px]">
+                  <div className="card flex min-h-[360px] flex-col overflow-hidden xl:col-span-6 xl:h-[calc(100dvh-14.5rem)]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -1629,7 +1629,7 @@ export default function MockMeetingsPage() {
                       )}
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                       {turns.map((turn) => (
                         <div
                           key={turn.id}
@@ -1709,7 +1709,7 @@ export default function MockMeetingsPage() {
                   </div>
 
                   {/* Panel B: Real-Time Streaming Reaction + Next Question Copilot */}
-                  <div className="card flex min-h-[400px] flex-col overflow-hidden border-accent/30 xl:col-span-6 xl:h-[calc(100dvh-14.5rem)] xl:min-h-[500px]">
+                  <div className="card flex min-h-[360px] flex-col overflow-hidden border-accent/30 xl:col-span-6 xl:h-[calc(100dvh-14.5rem)]">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                       <div className="flex items-center gap-2">
                         <Sparkles className="h-4 w-4 text-accent" />
@@ -1762,7 +1762,7 @@ export default function MockMeetingsPage() {
                       </div>
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
                           {streamPhase === "drafting_preview" ||

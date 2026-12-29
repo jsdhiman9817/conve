@@ -38,9 +38,8 @@
   body {
     background-color: var(--surface-0);
     color: var(--text-primary);
-    overflow-x: hidden;
+    overflow-x: clip;
     scroll-behavior: smooth;
-    overscroll-behavior-y: contain;
     scrollbar-width: thin;
     scrollbar-color: rgba(113, 113, 122, 0.35) transparent;
     -webkit-font-smoothing: antialiased;

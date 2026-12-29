@@ -349,7 +349,7 @@ export default function PrepChatPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
           {/* Conversation History Sidebar */}
-          <div className="card flex flex-col p-3 lg:col-span-1 lg:h-[calc(100vh-13rem)]">
+          <div className="card flex max-h-60 flex-col p-3 lg:col-span-1 lg:h-[calc(100dvh-12.5rem)] lg:max-h-none min-h-0">
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Chat History
@@ -417,7 +417,7 @@ export default function PrepChatPage() {
           </div>
 
           {/* Chat Workspace */}
-          <div className="card flex h-[72vh] flex-col overflow-hidden lg:col-span-3 lg:h-[calc(100vh-13rem)]">
+          <div className="card flex min-h-[420px] h-[68dvh] flex-col overflow-hidden lg:col-span-3 lg:h-[calc(100dvh-12.5rem)]">
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               {messages.length === 0 && !streamingText && (
                 <div className="space-y-4 py-4">
