@@ -52,6 +52,22 @@ async function verifySTTProvider(provider: string, apiKey: string | null) {
       return { ok: true, message: "Connected successfully.", latencyMs };
     }
 
+    if (provider === "groq_whisper") {
+      const res = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        const classified = classifyConnectionMessage(
+          `HTTP ${res.status}: ${text}`,
+          false
+        );
+        return { ok: false, message: classified.message, latencyMs };
+      }
+      return { ok: true, message: "Connected successfully.", latencyMs };
+    }
+
     // openai_realtime or openai_whisper
     const res = await fetch("https://api.openai.com/v1/models", {
       headers: { Authorization: `Bearer ${apiKey}` },
@@ -297,6 +313,17 @@ export async function POST(request: Request) {
         .maybeSingle();
       if (openaiAi?.encrypted_api_key) {
         effectiveSttKey = decryptSecret(openaiAi.encrypted_api_key);
+      }
+    } else if (targetProvider === "groq_whisper") {
+      const { data: groqAi } = await supabase
+        .from("api_configurations")
+        .select("encrypted_api_key, base_url")
+        .eq("user_id", user.id)
+        .eq("category", "ai")
+        .eq("provider", "openai_compatible")
+        .maybeSingle();
+      if (groqAi?.encrypted_api_key && groqAi.base_url?.includes("groq.com")) {
+        effectiveSttKey = decryptSecret(groqAi.encrypted_api_key);
       }
     }
   }

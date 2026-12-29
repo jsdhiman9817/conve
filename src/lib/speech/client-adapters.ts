@@ -138,16 +138,18 @@ export class WhisperChunkedSpeechClient implements SpeechRecognitionClient {
 
   constructor(
     private readonly language: string,
-    private readonly callbacks: SpeechClientCallbacks
+    private readonly callbacks: SpeechClientCallbacks,
+    private readonly provider: "openai_whisper" | "groq_whisper" = "openai_whisper"
   ) {}
 
   async start(): Promise<void> {
     this.stopped = false;
     this.startedAt = Date.now();
     this.callbacks.onStatusChange("connected");
+    const intervalMs = this.provider === "groq_whisper" ? 1000 : 1400;
     this.timer = setInterval(() => {
       void this.flush();
-    }, 1400);
+    }, intervalMs);
   }
 
   pushAudio(pcm16: ArrayBuffer) {
@@ -177,6 +179,7 @@ export class WhisperChunkedSpeechClient implements SpeechRecognitionClient {
       const formData = new FormData();
       formData.append("audio", wavBlob, "chunk.wav");
       formData.append("language", this.language.split("-")[0] || "en");
+      formData.append("provider", this.provider);
 
       const res = await fetch("/api/stt/transcribe", {
         method: "POST",

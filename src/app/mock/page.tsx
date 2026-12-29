@@ -21,6 +21,7 @@ import {
   UserCheck,
   Volume2,
   VolumeX,
+  Zap,
 } from "lucide-react";
 import {
   EmptyState,
@@ -173,6 +174,8 @@ export default function MockMeetingsPage() {
   const turnsRef = useRef<MockTurn[]>([]);
   const listeningRef = useRef(false);
   const pausedRef = useRef(false);
+  const [turboHoldMode, setTurboHoldMode] = useState(true);
+  const turboHoldRef = useRef(true);
   const ttsActiveRef = useRef(false);
   const autoSpeakRef = useRef(false);
   const stageADraftedRef = useRef(false);
@@ -187,6 +190,7 @@ export default function MockMeetingsPage() {
   turnsRef.current = turns;
   listeningRef.current = listening;
   pausedRef.current = paused;
+  turboHoldRef.current = turboHoldMode;
   autoSpeakRef.current = autoSpeakQuestion;
 
   const activeBrief = useMemo(
@@ -717,8 +721,16 @@ export default function MockMeetingsPage() {
         };
         setLiveBufferText(combinedAnswer);
 
+        const holdMs = computeInterviewerHoldMs(combinedAnswer, {
+          turboMode: turboHoldRef.current,
+          speechFinal: event.speechFinal,
+        });
+        const skipStageABeforeFastFinalize =
+          turboHoldRef.current && holdMs <= 160;
+
         if (
           !stageADraftedRef.current &&
+          !skipStageABeforeFastFinalize &&
           combinedAnswer.split(/\s+/).length >= 4
         ) {
           stageADraftedRef.current = true;
@@ -728,8 +740,6 @@ export default function MockMeetingsPage() {
           });
         }
 
-        // Fast 450-950ms hold after STT final for near-instant question streaming
-        const holdMs = computeInterviewerHoldMs(combinedAnswer);
         finalizeTimerRef.current = setTimeout(() => {
           finalizeTimerRef.current = null;
           const payload = pendingUtteranceRef.current?.text || combinedAnswer;
@@ -760,11 +770,18 @@ export default function MockMeetingsPage() {
           onEvent: handleTranscriptEvent,
           onStatusChange: setSttStatus,
         });
-      } else if (sttProvider === "openai_whisper") {
-        client = new WhisperChunkedSpeechClient(inputLanguage, {
-          onEvent: handleTranscriptEvent,
-          onStatusChange: setSttStatus,
-        });
+      } else if (
+        sttProvider === "openai_whisper" ||
+        sttProvider === "groq_whisper"
+      ) {
+        client = new WhisperChunkedSpeechClient(
+          inputLanguage,
+          {
+            onEvent: handleTranscriptEvent,
+            onStatusChange: setSttStatus,
+          },
+          sttProvider
+        );
       } else {
         if (!isSupabaseConfigured()) {
           throw new Error("Supabase login session required for WebSocket STT.");
@@ -1019,7 +1036,13 @@ export default function MockMeetingsPage() {
     (s) => s.id === sttProvider
   );
   const hasPaidStt = apiConfigs.some(
-    (c) => c.category === "stt" && c.is_active
+    (c) =>
+      c.is_active &&
+      (c.category === "stt" ||
+        (c.category === "ai" &&
+          (c.provider === "openai" ||
+            (c.provider === "openai_compatible" &&
+              (c.base_url?.includes("groq.com") ?? false)))))
   );
   const quickChips =
     interviewMode === "host_interviewer" ? QUICK_ROLE_CHIPS : PRACTICE_ROLE_CHIPS;
@@ -1568,6 +1591,19 @@ export default function MockMeetingsPage() {
                       </div>
 
                       <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setTurboHoldMode((v) => !v)}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                            turboHoldMode
+                              ? "border-[var(--positive-border)] bg-[var(--positive-muted)] text-[var(--positive)]"
+                              : "border-border-subtle bg-surface-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          }`}
+                          title="Respond within 100-150ms when speech ends instead of waiting 450-1100ms"
+                        >
+                          <Zap className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          {turboHoldMode ? "Turbo: 120ms" : "Turbo: Off"}
+                        </button>
                         {!listening ? (
                           <button
                             type="button"

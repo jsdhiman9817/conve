@@ -10,6 +10,7 @@ import {
   buildCompactLiveProfileBlock,
   getCachedAICredential,
   getCachedProfile,
+  matchPrewarmedLiveResponse,
   retrieveFastLiveKnowledge,
 } from "@/lib/live/context-cache";
 import { formatMemoryForPrompt } from "@/lib/live/memory";
@@ -165,7 +166,11 @@ export async function POST(request: Request) {
   const contextRetrievalMs = Date.now() - contextStartMs;
 
   const targetModel = isInstantDraft
-    ? selectFastDraftModel(credential.provider, credential.model)
+    ? selectFastDraftModel(
+        credential.provider,
+        credential.model,
+        credential.baseUrl
+      )
     : credential.model;
 
   const memoryBlock = memoryState
@@ -192,6 +197,16 @@ export async function POST(request: Request) {
       preliminaryDraft.trim().split(/\s+/).length >= 6 &&
       rewriteMode === "default"
   );
+
+  const prewarmedHit = !shouldAppendToDraft
+    ? matchPrewarmedLiveResponse({
+        userId: user.id,
+        profile,
+        utterance,
+        rewriteMode,
+        responseLanguage,
+      })
+    : null;
 
   const stageDirective = isInstantDraft
     ? `STAGE A — INSTANT RESPONSE PREVIEW:
@@ -265,18 +280,24 @@ ${
         }
       };
 
+      const factsForMeta =
+        prewarmedHit && prewarmedHit.factsUsed.length > 0
+          ? prewarmedHit.factsUsed
+          : retrievedFacts.map((f) => ({
+              source_id: f.source_id,
+              title: f.title,
+              classification: f.classification,
+              source_kind: f.source_kind,
+            }));
+
       sendEvent("meta", {
         stage,
         appendToDraft: shouldAppendToDraft,
-        modelUsed: targetModel,
-        factsUsed: retrievedFacts.map((f) => ({
-          source_id: f.source_id,
-          title: f.title,
-          classification: f.classification,
-          source_kind: f.source_kind,
-        })),
+        modelUsed: prewarmedHit ? "prewarmed-cache" : targetModel,
+        factsUsed: factsForMeta,
         contextRetrievalMs,
         isPartial,
+        cachedFastHit: Boolean(prewarmedHit),
       });
 
       let fullText = "";
@@ -284,39 +305,52 @@ ${
       let retryCount = 0;
 
       try {
-        for await (const chunk of adapter.streamChat({
-          apiKey: credential.apiKey,
-          model: targetModel,
-          baseUrl: credential.baseUrl,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          temperature: isInstantDraft ? 0.2 : 0.35,
-          maxTokens: isInstantDraft ? 65 : 220,
-          lowLatency: true,
-          timeoutMs: isInstantDraft ? 6500 : 10_000,
-          maxRetries: isInstantDraft ? 0 : 1,
-          signal: request.signal,
-          onRetry: (info) => {
-            retryCount = info.attempt;
-            sendEvent("retry", info);
-          },
-        })) {
-          if (chunk.type === "delta" && chunk.text) {
-            if (firstTokenMs === null) {
-              firstTokenMs = Date.now() - requestStartMs;
-              sendEvent("telemetry", {
-                stage,
-                aiTtftMs: firstTokenMs,
-                contextRetrievalMs,
-                retryCount,
-              });
+        if (prewarmedHit) {
+          firstTokenMs = Math.max(1, Date.now() - requestStartMs);
+          sendEvent("telemetry", {
+            stage,
+            aiTtftMs: firstTokenMs,
+            contextRetrievalMs,
+            retryCount: 0,
+            cachedFastHit: true,
+          });
+          fullText = prewarmedHit.text;
+          sendEvent("delta", { text: fullText });
+        } else {
+          for await (const chunk of adapter.streamChat({
+            apiKey: credential.apiKey,
+            model: targetModel,
+            baseUrl: credential.baseUrl,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+            temperature: isInstantDraft ? 0.2 : 0.35,
+            maxTokens: isInstantDraft ? 65 : 220,
+            lowLatency: true,
+            timeoutMs: isInstantDraft ? 6500 : 10_000,
+            maxRetries: isInstantDraft ? 0 : 1,
+            signal: request.signal,
+            onRetry: (info) => {
+              retryCount = info.attempt;
+              sendEvent("retry", info);
+            },
+          })) {
+            if (chunk.type === "delta" && chunk.text) {
+              if (firstTokenMs === null) {
+                firstTokenMs = Date.now() - requestStartMs;
+                sendEvent("telemetry", {
+                  stage,
+                  aiTtftMs: firstTokenMs,
+                  contextRetrievalMs,
+                  retryCount,
+                });
+              }
+              fullText += chunk.text;
+              sendEvent("delta", { text: chunk.text });
+            } else if (chunk.type === "done" && chunk.retryCount !== undefined) {
+              retryCount = chunk.retryCount;
             }
-            fullText += chunk.text;
-            sendEvent("delta", { text: chunk.text });
-          } else if (chunk.type === "done" && chunk.retryCount !== undefined) {
-            retryCount = chunk.retryCount;
           }
         }
 
@@ -334,6 +368,7 @@ ${
           endToEndMs: totalMs,
           contextRetrievalMs,
           retryCount,
+          cachedFastHit: Boolean(prewarmedHit),
         });
 
         // Persist finalized turns after delivering the final token event to UI

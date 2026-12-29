@@ -123,7 +123,7 @@ export const STT_PROVIDER_CATALOG: STTProviderCatalogItem[] = [
   {
     id: "openai_whisper",
     name: "OpenAI Whisper (Chunked HTTPS Fallback)",
-    description: "Reliable 2.5s chunked transcription over HTTPS when WebSockets are unavailable.",
+    description: "Reliable 1.4s chunked transcription over HTTPS when WebSockets are unavailable.",
     requiresKey: true,
     transport: "http_chunked",
     supportsPartial: false,
@@ -133,6 +133,21 @@ export const STT_PROVIDER_CATALOG: STTProviderCatalogItem[] = [
       { code: "hi", label: "Hindi" },
     ],
     pricingNote: "Billed directly by OpenAI (whisper-1 / gpt-4o-mini-transcribe).",
+  },
+  {
+    id: "groq_whisper",
+    name: "Groq Whisper Large v3 Turbo (Fast HTTPS)",
+    description: "Ultra-fast 1s chunked transcription via Groq LPU (~4-5x faster than standard Whisper).",
+    requiresKey: true,
+    transport: "http_chunked",
+    supportsPartial: false,
+    supportsDiarization: false,
+    supportedLanguages: [
+      { code: "en", label: "English" },
+      { code: "hi", label: "Hindi" },
+      { code: "multi", label: "Multilingual" },
+    ],
+    pricingNote: "Uses your Groq API key (gsk_...) at whisper-large-v3-turbo rates.",
   },
   {
     id: "browser_speech",

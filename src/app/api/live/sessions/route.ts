@@ -15,6 +15,7 @@ const createSessionSchema = z.object({
     "deepgram",
     "openai_realtime",
     "openai_whisper",
+    "groq_whisper",
     "browser_speech",
   ]),
   aiProvider: z.enum(["openai", "gemini", "anthropic", "nvidia", "openai_compatible"]),

@@ -31,6 +31,8 @@ function getEnvKeyForProvider(provider: string): string | null {
       return process.env.NVIDIA_API_KEY?.trim() || null;
     case "deepgram":
       return process.env.DEEPGRAM_API_KEY?.trim() || null;
+    case "groq_whisper":
+      return process.env.GROQ_API_KEY?.trim() || null;
     default:
       return null;
   }
@@ -168,12 +170,32 @@ export async function resolveSTTCredential(
     }
   }
 
+  // If Groq Whisper is selected, also allow reusing the user's saved Groq OpenAI-Compatible AI key
+  if (provider === "groq_whisper") {
+    const { data: groqAi } = await supabase
+      .from("api_configurations")
+      .select("encrypted_api_key, base_url")
+      .eq("user_id", userId)
+      .eq("category", "ai")
+      .eq("provider", "openai_compatible")
+      .maybeSingle();
+
+    if (groqAi?.encrypted_api_key && groqAi.base_url?.includes("groq.com")) {
+      return {
+        provider,
+        apiKey: decryptSecret(groqAi.encrypted_api_key),
+        model: "whisper-large-v3-turbo",
+        source: "user_db",
+      };
+    }
+  }
+
   const envKey = getEnvKeyForProvider(provider);
   if (envKey) {
     return {
       provider,
       apiKey: envKey,
-      model: null,
+      model: provider === "groq_whisper" ? "whisper-large-v3-turbo" : null,
       source: "server_env",
     };
   }

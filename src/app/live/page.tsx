@@ -25,6 +25,7 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  Zap,
 } from "lucide-react";
 import { CompactOverlay } from "@/components/live/CompactOverlay";
 import { ErrorBanner, LoadingState, PageHeader } from "@/components/ui/StateViews";
@@ -181,6 +182,7 @@ export default function LiveRoomPage() {
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [lowBandwidthMode, setLowBandwidthMode] = useState(false);
+  const [turboHoldMode, setTurboHoldMode] = useState(true);
   const [compactMode, setCompactMode] = useState(false);
   const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null);
   const [pipSupported, setPipSupported] = useState(false);
@@ -224,6 +226,7 @@ export default function LiveRoomPage() {
   const pausedRef = useRef(false);
   const sessionActiveRef = useRef(false);
   const lowBandwidthRef = useRef(false);
+  const turboHoldRef = useRef(true);
   const lastSpeechEnergyAtRef = useRef(0);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
@@ -252,6 +255,7 @@ export default function LiveRoomPage() {
   pausedRef.current = paused;
   sessionActiveRef.current = sessionActive;
   lowBandwidthRef.current = lowBandwidthMode;
+  turboHoldRef.current = turboHoldMode;
 
   // Load initial profiles, settings, API status, and devices
   useEffect(() => {
@@ -491,6 +495,7 @@ export default function LiveRoomPage() {
                 const payload = data as {
                   aiTtftMs?: number;
                   contextRetrievalMs?: number;
+                  cachedFastHit?: boolean;
                 };
                 const phraseToFirstDraftMs =
                   isInstantStage && meaningfulPhraseAtRef.current !== null
@@ -503,6 +508,7 @@ export default function LiveRoomPage() {
                   contextRetrievalMs:
                     payload.contextRetrievalMs ?? prev.contextRetrievalMs,
                   aiTtftMs: payload.aiTtftMs,
+                  cachedFastHit: Boolean(payload.cachedFastHit),
                   ...(phraseToFirstDraftMs !== undefined
                     ? { phraseToFirstDraftMs }
                     : {}),
@@ -541,6 +547,7 @@ export default function LiveRoomPage() {
                   aiTtftMs?: number;
                   endToEndMs?: number;
                   contextRetrievalMs?: number;
+                  cachedFastHit?: boolean;
                 };
                 const finalSuggestion = payload.fullText ?? "";
                 if (finalSuggestion) {
@@ -568,6 +575,7 @@ export default function LiveRoomPage() {
                   contextRetrievalMs:
                     payload.contextRetrievalMs ?? prev.contextRetrievalMs,
                   aiTtftMs: payload.aiTtftMs ?? prev.aiTtftMs,
+                  cachedFastHit: payload.cachedFastHit ?? prev.cachedFastHit,
                   ...(questionToFinalizedMs !== undefined
                     ? { questionToFinalizedMs }
                     : {}),
@@ -657,6 +665,7 @@ export default function LiveRoomPage() {
       startedMs?: number;
       confidence?: number;
       sttLatencyMs?: number;
+      speechFinal?: boolean;
       error?: string;
     }) => {
       if (pausedRef.current) return;
@@ -895,7 +904,18 @@ export default function LiveRoomPage() {
         }
 
         if (decision.shouldTrigger) {
-          if (!stageADraftedRef.current && !lowBandwidthRef.current) {
+          const holdMs = computeFinalizeHoldMs(combinedText, {
+            turboMode: turboHoldRef.current,
+            speechFinal: event.speechFinal,
+          });
+          const skipStageABeforeFastFinalize =
+            turboHoldRef.current && holdMs <= 200;
+
+          if (
+            !stageADraftedRef.current &&
+            !lowBandwidthRef.current &&
+            !skipStageABeforeFastFinalize
+          ) {
             stageADraftedRef.current = true;
             meaningfulPhraseAtRef.current = performance.now();
             void triggerAIResponse(combinedText, {
@@ -907,7 +927,6 @@ export default function LiveRoomPage() {
             });
           }
 
-          const holdMs = computeFinalizeHoldMs(combinedText);
           finalizeTimerRef.current = setTimeout(() => {
             finalizeTimerRef.current = null;
             stageADraftedRef.current = false;
@@ -1030,11 +1049,18 @@ export default function LiveRoomPage() {
           onEvent: handleTranscriptEvent,
           onStatusChange: setWsStatus,
         });
-      } else if (sttProvider === "openai_whisper") {
-        client = new WhisperChunkedSpeechClient(inputLanguage, {
-          onEvent: handleTranscriptEvent,
-          onStatusChange: setWsStatus,
-        });
+      } else if (
+        sttProvider === "openai_whisper" ||
+        sttProvider === "groq_whisper"
+      ) {
+        client = new WhisperChunkedSpeechClient(
+          inputLanguage,
+          {
+            onEvent: handleTranscriptEvent,
+            onStatusChange: setWsStatus,
+          },
+          sttProvider
+        );
       } else {
         if (!isSupabaseConfigured()) {
           throw new Error("Supabase auth token required for WebSocket STT relay.");
@@ -1303,6 +1329,20 @@ export default function LiveRoomPage() {
         description="Real-time speech transcription and profile-grounded spoken phrasing."
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTurboHoldMode((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                turboHoldMode
+                  ? "border-[var(--positive-border)] bg-[var(--positive-muted)] text-[var(--positive)]"
+                  : "border-border-subtle bg-surface-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+              title="Trigger final AI draft in 100-150ms when speech stops instead of waiting 800-1400ms"
+            >
+              <Zap className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {turboHoldMode ? "Turbo: 120ms" : "Turbo: Off"}
+            </button>
+
             <button
               type="button"
               onClick={() => setLowBandwidthMode((v) => !v)}
@@ -1839,9 +1879,16 @@ export default function LiveRoomPage() {
                   </div>
                   <div className="rounded-lg bg-surface-3 px-2.5 py-2">
                     <p className="text-[11px] text-[var(--text-muted)]">AI first token</p>
-                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
-                      {latency.aiTtftMs !== undefined ? `${latency.aiTtftMs}ms` : "—"}
-                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <p className="font-mono text-xs font-medium tabular-nums">
+                        {latency.aiTtftMs !== undefined ? `${latency.aiTtftMs}ms` : "—"}
+                      </p>
+                      {latency.cachedFastHit && (
+                        <span className="rounded bg-[var(--positive-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--positive)]">
+                          Cached
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="rounded-lg bg-surface-3 px-2.5 py-2">
                     <p className="text-[11px] text-[var(--text-muted)]">Finalized</p>

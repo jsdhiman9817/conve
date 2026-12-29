@@ -180,4 +180,45 @@ describe("Semantic Checkpoints & Instant Response Preview", () => {
     });
     expect(singleFiller.shouldTrigger).toBe(false);
   });
+
+  it("uses 100-150ms hold timings when turboMode is enabled", () => {
+    expect(
+      computeFinalizeHoldMs("Tell me about yourself", {
+        turboMode: true,
+        speechFinal: true,
+      })
+    ).toBe(100);
+    expect(
+      computeFinalizeHoldMs("Can you share your roadmap?", {
+        turboMode: true,
+      })
+    ).toBe(120);
+    expect(
+      computeFinalizeHoldMs("Sure let me walk through that", {
+        turboMode: true,
+      })
+    ).toBe(150);
+    expect(
+      computeFinalizeHoldMs("We shipped that service and", {
+        turboMode: true,
+      })
+    ).toBe(450);
+  });
+
+  it("routes Groq llama-3.3-70b-versatile to llama-3.1-8b-instant for fast Stage A drafts", () => {
+    expect(
+      selectFastDraftModel(
+        "openai_compatible",
+        "llama-3.3-70b-versatile",
+        "https://api.groq.com/openai/v1"
+      )
+    ).toBe("llama-3.1-8b-instant");
+    expect(
+      selectFastDraftModel(
+        "openai_compatible",
+        "meta-llama/llama-3.3-70b-instruct",
+        "https://openrouter.ai/api/v1"
+      )
+    ).toBe("meta-llama/llama-3.3-70b-instruct");
+  });
 });

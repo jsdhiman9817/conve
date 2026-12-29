@@ -11,6 +11,7 @@ export type STTProviderId =
   | "deepgram"
   | "openai_realtime"
   | "openai_whisper"
+  | "groq_whisper"
   | "browser_speech";
 
 export type KnowledgeClassification =
@@ -243,6 +244,7 @@ export interface LatencyMetrics {
   endToEndMs?: number;
   apiFailures?: number;
   retryCount?: number;
+  cachedFastHit?: boolean;
 }
 
 export interface LiveSession {
@@ -285,6 +287,7 @@ export interface TranscriptEvent {
   speaker?: string;
   startedMs?: number;
   confidence?: number;
+  speechFinal?: boolean;
   sttLatencyMs?: number;
   error?: string;
   status?: string;

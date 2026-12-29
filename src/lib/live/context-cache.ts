@@ -1,4 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { selectFastDraftModel } from "@/lib/ai/auto-setup";
+import { getAIAdapter } from "@/lib/ai/registry";
+import { detectQuestionCategory } from "@/lib/live/filler-phrases";
 import type {
   ResolvedAICredential,
   ResolvedSTTCredential,
@@ -8,6 +11,7 @@ import {
   resolveEmbeddingCredential,
   resolveSTTCredential,
 } from "@/lib/services/api-config";
+import { safeJsonParse } from "@/lib/utils";
 import type {
   AIProfile,
   AIProviderId,
@@ -20,6 +24,18 @@ import type {
 interface CachedEntry<T> {
   value: T;
   expiresAt: number;
+}
+
+export interface PrewarmedAnswers {
+  preferredLanguage: string;
+  intro?: string;
+  org?: string;
+  factsUsed: Array<
+    Pick<
+      RetrievedKnowledge,
+      "source_id" | "title" | "classification" | "source_kind"
+    >
+  >;
 }
 
 const PROFILE_TTL_MS = 300_000;
@@ -40,13 +56,17 @@ const knowledgeSnapshotCache = new Map<
     Array<{
       source_id: string;
       source_kind: "item" | "document_chunk";
+      item_type?: string;
       title: string;
       classification: KnowledgeClassification;
       content: string;
       tokens: Set<string>;
+      titleTokens: Set<string>;
     }>
   >
 >();
+const prewarmedAnswerCache = new Map<string, CachedEntry<PrewarmedAnswers>>();
+const prewarmInFlight = new Set<string>();
 
 function getFresh<T>(map: Map<string, CachedEntry<T>>, key: string): T | null {
   const entry = map.get(key);
@@ -62,12 +82,16 @@ export function invalidateProfileCaches(userId: string, profileId?: string) {
   if (profileId) {
     profileCache.delete(`${userId}:${profileId}`);
     knowledgeSnapshotCache.delete(`${userId}:${profileId}`);
+    prewarmedAnswerCache.delete(`${userId}:${profileId}`);
   } else {
     for (const k of profileCache.keys()) {
       if (k.startsWith(`${userId}:`)) profileCache.delete(k);
     }
     for (const k of knowledgeSnapshotCache.keys()) {
       if (k.startsWith(`${userId}:`)) knowledgeSnapshotCache.delete(k);
+    }
+    for (const k of prewarmedAnswerCache.keys()) {
+      if (k.startsWith(`${userId}:`)) prewarmedAnswerCache.delete(k);
     }
   }
 }
@@ -78,6 +102,9 @@ export function invalidateCredentialCache(userId: string) {
   }
   for (const k of sttCredentialCache.keys()) {
     if (k.startsWith(`${userId}:`)) sttCredentialCache.delete(k);
+  }
+  for (const k of prewarmedAnswerCache.keys()) {
+    if (k.startsWith(`${userId}:`)) prewarmedAnswerCache.delete(k);
   }
   embeddingCredentialCache.delete(userId);
 }
@@ -194,6 +221,89 @@ export function getCachedKnowledgeSnapshotSize(
   return snapshot ? snapshot.length : null;
 }
 
+async function prewarmProfileAnswersInBackground(
+  userId: string,
+  profile: AIProfile,
+  credential: ResolvedAICredential,
+  facts: RetrievedKnowledge[]
+): Promise<void> {
+  const cacheKey = `${userId}:${profile.id}`;
+  if (getFresh(prewarmedAnswerCache, cacheKey) || prewarmInFlight.has(cacheKey)) {
+    return;
+  }
+  const compactProfile = buildCompactLiveProfileBlock(profile);
+  if (!compactProfile.trim()) return;
+
+  prewarmInFlight.add(cacheKey);
+  try {
+    const adapter = getAIAdapter(credential.provider);
+    const fastModel = selectFastDraftModel(
+      credential.provider,
+      credential.model,
+      credential.baseUrl
+    );
+    const confirmedFacts = facts
+      .filter(
+        (f) =>
+          f.classification === "confirmed_fact" ||
+          f.classification === "approved_template"
+      )
+      .slice(0, 4);
+
+    const factsText = confirmedFacts
+      .map((f) => `- ${f.title}: ${f.content.slice(0, 220)}`)
+      .join("\n");
+
+    const { text } = await adapter.complete({
+      apiKey: credential.apiKey,
+      model: fastModel,
+      baseUrl: credential.baseUrl,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Generate concise, natural first-person spoken responses grounded strictly in PROFILE and CONFIRMED FACTS. Never invent numbers or facts. Output valid JSON only.",
+        },
+        {
+          role: "user",
+          content: `PROFILE:\n${compactProfile}\n${factsText ? `\nCONFIRMED FACTS:\n${factsText}` : ""}\n\nReturn ONLY JSON:\n{"intro":"<2-sentence natural spoken answer to 'Tell me about yourself' in ${profile.preferred_language || "English"}>","org":"<2-sentence natural spoken answer to 'What does your organization/project do?' in ${profile.preferred_language || "English"}>"}`,
+        },
+      ],
+      temperature: 0.25,
+      maxTokens: 280,
+      lowLatency: true,
+      timeoutMs: 8000,
+      maxRetries: 0,
+    });
+
+    const match = text.match(/\{[\s\S]*\}/);
+    const parsed = safeJsonParse<{ intro?: string; org?: string }>(
+      match ? match[0] : text,
+      {}
+    );
+    if (parsed.intro?.trim() || parsed.org?.trim()) {
+      prewarmedAnswerCache.set(cacheKey, {
+        value: {
+          preferredLanguage: profile.preferred_language || "English",
+          intro: parsed.intro?.trim() || undefined,
+          org: parsed.org?.trim() || undefined,
+          factsUsed: confirmedFacts.map((f) => ({
+            source_id: f.source_id,
+            title: f.title,
+            classification: f.classification,
+            source_kind: f.source_kind,
+          })),
+        },
+        expiresAt: Date.now() + KNOWLEDGE_TTL_MS,
+      });
+    }
+  } catch {
+    // Non-critical optimization: live respond falls back to streaming AI cleanly
+  } finally {
+    prewarmInFlight.delete(cacheKey);
+  }
+}
+
 export async function warmProfileLiveContext(
   supabase: SupabaseClient,
   userId: string,
@@ -201,11 +311,15 @@ export async function warmProfileLiveContext(
   provider?: AIProviderId | null,
   model?: string | null
 ): Promise<void> {
-  await Promise.all([
+  const [profile, credential, facts] = await Promise.all([
     getCachedProfile(supabase, userId, profileId).catch(() => null),
     getCachedAICredential(supabase, userId, provider, model).catch(() => null),
-    retrieveFastLiveKnowledge(supabase, userId, profileId, "", 1).catch(() => []),
+    retrieveFastLiveKnowledge(supabase, userId, profileId, "", 4).catch(() => []),
   ]);
+
+  if (profile && credential) {
+    void prewarmProfileAnswersInBackground(userId, profile, credential, facts);
+  }
 }
 
 const TOKEN_STOPWORDS = new Set([
@@ -261,7 +375,7 @@ export async function retrieveFastLiveKnowledge(
     const [{ data: items }, { data: chunks }] = await Promise.all([
       supabase
         .from("knowledge_items")
-        .select("id, title, classification, content")
+        .select("id, item_type, title, classification, content")
         .eq("user_id", userId)
         .eq("profile_id", profileId),
       supabase
@@ -279,10 +393,12 @@ export async function retrieveFastLiveKnowledge(
       ...(items ?? []).map((item) => ({
         source_id: String(item.id),
         source_kind: "item" as const,
+        item_type: (item as { item_type?: string }).item_type,
         title: String(item.title),
         classification: item.classification as KnowledgeClassification,
         content: String(item.content),
         tokens: extractSearchTokens(`${item.title} ${item.content}`),
+        titleTokens: extractSearchTokens(String(item.title)),
       })),
       ...(chunks ?? []).map((chunk) => {
         const docMeta = chunk.knowledge_documents as unknown as {
@@ -300,6 +416,7 @@ export async function retrieveFastLiveKnowledge(
             docMeta?.classification ?? ("confirmed_fact" as KnowledgeClassification),
           content: String(chunk.content),
           tokens: extractSearchTokens(`${title} ${chunk.content}`),
+          titleTokens: extractSearchTokens(title),
         };
       }),
     ];
@@ -391,4 +508,139 @@ export function buildCompactLiveProfileBlock(profile: AIProfile): string {
     .filter(([, val]) => Boolean(val && val.trim()))
     .map(([k, v]) => `- ${k}: ${v.trim().slice(0, 320)}`)
     .join("\n");
+}
+
+const SPECIFIC_TOPIC_EXCLUSIONS =
+  /\b(budget|price|pricing|cost|salary|stipend|deliverable|discount|roi|weakness|conflict|challenge|architecture|stack|timeline|deadline)\b/i;
+
+export function setPrewarmedAnswers(
+  userId: string,
+  profileId: string,
+  answers: PrewarmedAnswers
+): void {
+  prewarmedAnswerCache.set(`${userId}:${profileId}`, {
+    value: answers,
+    expiresAt: Date.now() + KNOWLEDGE_TTL_MS,
+  });
+}
+
+/**
+ * Matches an incoming live question against pre-warmed intro/org answers
+ * and approved FAQ/template entries for near-instant (< 15ms) responses.
+ */
+export function matchPrewarmedLiveResponse(params: {
+  userId: string;
+  profile: AIProfile;
+  utterance: string;
+  rewriteMode?: string;
+  responseLanguage?: string;
+}): {
+  text: string;
+  factsUsed: Array<
+    Pick<
+      RetrievedKnowledge,
+      "source_id" | "title" | "classification" | "source_kind"
+    >
+  >;
+} | null {
+  if (params.rewriteMode && params.rewriteMode !== "default") {
+    return null;
+  }
+
+  const clean = params.utterance.trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 16) {
+    return null;
+  }
+
+  const targetLang = (
+    params.responseLanguage ||
+    params.profile.preferred_language ||
+    "English"
+  ).toLowerCase();
+  const cacheKey = `${params.userId}:${params.profile.id}`;
+  const prewarmed = getFresh(prewarmedAnswerCache, cacheKey);
+
+  // 1. Check approved FAQ / approved_answer / approved_template items in snapshot
+  const snapshot = getFresh(knowledgeSnapshotCache, cacheKey);
+  if (snapshot && snapshot.length > 0) {
+    const queryTokens = extractSearchTokens(clean);
+    if (queryTokens.size >= 2) {
+      let bestMatch: {
+        entry: (typeof snapshot)[number];
+        score: number;
+      } | null = null;
+
+      for (const entry of snapshot) {
+        const isDirectFaq =
+          entry.source_kind === "item" &&
+          (entry.item_type === "faq" ||
+            entry.item_type === "approved_answer" ||
+            entry.classification === "approved_template") &&
+          entry.titleTokens.size >= 2;
+        if (!isDirectFaq) continue;
+
+        let matched = 0;
+        for (const t of entry.titleTokens) {
+          if (queryTokens.has(t)) matched++;
+        }
+        const coverage = matched / entry.titleTokens.size;
+        if (matched >= 2 && coverage >= 0.7) {
+          if (!bestMatch || coverage > bestMatch.score) {
+            bestMatch = { entry, score: coverage };
+          }
+        }
+      }
+
+      if (bestMatch) {
+        return {
+          text: bestMatch.entry.content.trim(),
+          factsUsed: [
+            {
+              source_id: bestMatch.entry.source_id,
+              title: bestMatch.entry.title,
+              classification: bestMatch.entry.classification,
+              source_kind: bestMatch.entry.source_kind,
+            },
+          ],
+        };
+      }
+    }
+  }
+
+  if (SPECIFIC_TOPIC_EXCLUSIONS.test(clean)) {
+    return null;
+  }
+
+  const matchesLanguage =
+    !prewarmed ||
+    prewarmed.preferredLanguage.toLowerCase() === targetLang;
+
+  // 2. Match personal introduction question
+  if (detectQuestionCategory(clean) === "introduction") {
+    if (matchesLanguage && prewarmed?.intro) {
+      return { text: prewarmed.intro, factsUsed: prewarmed.factsUsed };
+    }
+    const directIntro = params.profile.user_introduction?.trim();
+    if (
+      directIntro &&
+      directIntro.length >= 25 &&
+      (params.profile.preferred_language || "English").toLowerCase() === targetLang
+    ) {
+      return { text: directIntro, factsUsed: [] };
+    }
+  }
+
+  // 3. Match organization / company overview question
+  if (
+    matchesLanguage &&
+    prewarmed?.org &&
+    /\b(what does|what do you do|about your (company|organization|org|startup|community|product)|explain your (company|organization|product))\b/i.test(
+      clean
+    )
+  ) {
+    return { text: prewarmed.org, factsUsed: prewarmed.factsUsed };
+  }
+
+  return null;
 }

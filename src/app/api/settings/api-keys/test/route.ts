@@ -161,6 +161,34 @@ export async function POST(request: Request) {
     });
   } else if (provider === "deepgram") {
     result = await testDeepgramKey(effectiveKey);
+  } else if (provider === "groq_whisper") {
+    const started = Date.now();
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${effectiveKey}` },
+      });
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        result = {
+          ok: false,
+          latencyMs,
+          message: `Groq HTTP ${res.status}: ${text.slice(0, 160) || res.statusText}`,
+        };
+      } else {
+        result = {
+          ok: true,
+          latencyMs,
+          message: `Groq Whisper credential verified (${latencyMs} ms)`,
+        };
+      }
+    } catch (err) {
+      result = {
+        ok: false,
+        latencyMs: Date.now() - started,
+        message: err instanceof Error ? err.message : "Network error testing Groq.",
+      };
+    }
   } else {
     result = await testOpenAIKeyOnly(effectiveKey);
   }

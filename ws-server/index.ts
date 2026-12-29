@@ -239,6 +239,7 @@ wss.on("connection", (clientWs, req) => {
                 text: transcript,
                 speaker,
                 confidence: alt?.confidence,
+                speechFinal: Boolean(payload.speech_final),
                 startedMs: Date.now() - sessionStartMs,
                 sttLatencyMs: lastAudioReceivedAt
                   ? Date.now() - lastAudioReceivedAt

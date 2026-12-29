@@ -147,4 +147,28 @@ describe("AI Voice Interviewer helpers", () => {
     expect(qa.reactionStatus).toBe("candidate_question");
     expect(qa.spokenResponse).toContain("Technical Head");
   });
+
+  it("applies 100-150ms hold timings in turboMode for Mock Interviewer", () => {
+    expect(
+      computeInterviewerHoldMs("I built a Node API for payments", {
+        turboMode: true,
+        speechFinal: true,
+      })
+    ).toBe(100);
+    expect(
+      computeInterviewerHoldMs("We scaled Redis across three regions.", {
+        turboMode: true,
+      })
+    ).toBe(100);
+    expect(
+      computeInterviewerHoldMs("I handled incident response there", {
+        turboMode: true,
+      })
+    ).toBe(150);
+    expect(
+      computeInterviewerHoldMs("I handled incident response and", {
+        turboMode: true,
+      })
+    ).toBe(400);
+  });
 });

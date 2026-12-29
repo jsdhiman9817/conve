@@ -399,10 +399,27 @@ export function shouldStitchWithPreviousUtterance(params: {
  * a ~1 second mid-question pause doesn't prematurely finalize before
  * the speaker finishes ("Tell me about yourself ... and your community").
  */
-export function computeFinalizeHoldMs(text: string): number {
+export function computeFinalizeHoldMs(
+  text: string,
+  options?: { turboMode?: boolean; speechFinal?: boolean }
+): number {
   const cleaned = text.trim();
+  const isEndingPunct =
+    cleaned.endsWith("?") || cleaned.endsWith(".") || cleaned.endsWith("!");
+  const isTrailingConjunction = /\b(and|or|so|about|like|with|for|to)\s*$/i.test(
+    cleaned
+  );
+
+  if (options?.turboMode) {
+    if (!cleaned) return 100;
+    if (isTrailingConjunction) return 450;
+    if (options.speechFinal) return 100;
+    if (isEndingPunct) return 120;
+    return 150;
+  }
+
   if (!cleaned) return 450;
-  if (/\b(and|or|so|about|like|with|for|to)\s*$/i.test(cleaned)) {
+  if (isTrailingConjunction) {
     return 1450;
   }
   if (cleaned.endsWith("?")) {
