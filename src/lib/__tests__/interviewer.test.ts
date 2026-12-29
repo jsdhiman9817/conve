@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import {
+  combineSpokenAnswer,
+  composeInterviewerBrief,
+  computeInterviewerHoldMs,
+  computeInterviewPhase,
+  getLatestInterviewerQuestion,
+  parseInterviewerBrief,
+  parseLiveInterviewerOutput,
+  splitQuestionAndNote,
+} from "@/lib/mock/interviewer";
+import type { MockTurn } from "@/types/domain";
+
+describe("AI Voice Interviewer helpers", () => {
+  it("composes and parses host interviewer brief with role description, timing, Hinglish, and optional candidate name", () => {
+    const composed = composeInterviewerBrief({
+      interviewMode: "host_interviewer",
+      candidateName: "Rahul",
+      targetCompany: "Ergons Community",
+      roleDescription: "Lead backend systems, APIs, and mentor junior builders",
+      personalFocus: "College background, current work routine, mindset",
+      focusTopics: "System design, Node.js scaling, PostgreSQL",
+      interviewStyle: "challenging",
+      englishLevel: "easy",
+      durationMinutes: 20,
+      allowHinglish: true,
+      customDetails: "Check hands-on experience and weekly availability",
+    });
+
+    const parsed = parseInterviewerBrief(composed);
+    expect(parsed.interviewMode).toBe("host_interviewer");
+    expect(parsed.candidateName).toBe("Rahul");
+    expect(parsed.targetCompany).toBe("Ergons Community");
+    expect(parsed.roleDescription).toBe(
+      "Lead backend systems, APIs, and mentor junior builders"
+    );
+    expect(parsed.personalFocus).toBe(
+      "College background, current work routine, mindset"
+    );
+    expect(parsed.focusTopics).toBe("System design, Node.js scaling, PostgreSQL");
+    expect(parsed.durationMinutes).toBe(20);
+    expect(parsed.allowHinglish).toBe(true);
+    expect(parsed.englishLevel).toBe("easy");
+    expect(parsed.extraNotes).toBe(
+      "Check hands-on experience and weekly availability"
+    );
+  });
+
+  it("paces interview stages across intro, role skills, behavioral conflict, and candidate Q&A", () => {
+    expect(
+      computeInterviewPhase({
+        elapsedMs: 30_000,
+        durationMinutes: 15,
+        candidateTurnsCount: 0,
+      }).phase.id
+    ).toBe("intro");
+
+    expect(
+      computeInterviewPhase({
+        elapsedMs: 4 * 60_000,
+        durationMinutes: 15,
+        candidateTurnsCount: 2,
+      }).phase.id
+    ).toBe("role_deep_dive");
+
+    expect(
+      computeInterviewPhase({
+        elapsedMs: 10 * 60_000,
+        durationMinutes: 15,
+        candidateTurnsCount: 5,
+      }).phase.id
+    ).toBe("behavioral_hr");
+
+    expect(
+      computeInterviewPhase({
+        elapsedMs: 13.5 * 60_000,
+        durationMinutes: 15,
+        candidateTurnsCount: 7,
+      }).phase.id
+    ).toBe("candidate_qa");
+  });
+
+  it("uses fast low-latency hold windows on finalized utterances", () => {
+    expect(computeInterviewerHoldMs("I built a Node API for payments.")).toBe(450);
+    expect(computeInterviewerHoldMs("I handled frontend and")).toBe(950);
+  });
+
+  it("identifies the active question on screen and parses spoken output cleanly", () => {
+    const turns: MockTurn[] = [
+      {
+        id: "1",
+        session_id: "s1",
+        turn_index: 0,
+        speaker: "partner",
+        content: "Tell me about yourself.",
+        feedback: null,
+        promoted_to_knowledge: false,
+        created_at: "2026-12-29T00:00:00Z",
+      },
+      {
+        id: "2",
+        session_id: "s1",
+        turn_index: 1,
+        speaker: "user",
+        content: "I am a backend dev.",
+        feedback: null,
+        promoted_to_knowledge: false,
+        created_at: "2026-12-29T00:00:05Z",
+      },
+      {
+        id: "3",
+        session_id: "s1",
+        turn_index: 2,
+        speaker: "partner",
+        content: "How would you design rate limiting?",
+        feedback: null,
+        promoted_to_knowledge: false,
+        created_at: "2026-12-29T00:00:10Z",
+      },
+    ];
+
+    const latest = getLatestInterviewerQuestion(turns);
+    expect(latest.questionNumber).toBe(2);
+    expect(latest.questionTurn?.content).toBe(
+      "How would you design rate limiting?"
+    );
+    expect(combineSpokenAnswer("Hello", "world")).toBe("Hello world");
+    expect(
+      splitQuestionAndNote("Next Question: Test?\nNote: Quick note").nextQuestion
+    ).toBe("Test?");
+  });
+
+  it("parses appreciation, correction, and candidate_question status markers", () => {
+    const appreciated = parseLiveInterviewerOutput(
+      "Great job leading those events! How did you get sponsors?\nStatus: Appreciated\nNote: Strong leadership."
+    );
+    expect(appreciated.reactionStatus).toBe("appreciated");
+
+    const corrected = parseLiveInterviewerOutput(
+      "Just to clarify, Ergons runs free builder meetups. How would you grow those?\nStatus: Corrected\nNote: Clarified model."
+    );
+    expect(corrected.reactionStatus).toBe("corrected");
+
+    const qa = parseLiveInterviewerOutput(
+      "Yes! Our Technical Head leads core product architecture and mentors 4 contributors. Do you have any other questions for me?\nStatus: Candidate Question\nNote: Answered candidate's role scope question."
+    );
+    expect(qa.reactionStatus).toBe("candidate_question");
+    expect(qa.spokenResponse).toContain("Technical Head");
+  });
+});
