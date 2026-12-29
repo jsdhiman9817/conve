@@ -50,39 +50,45 @@ export const CLASSIFICATION_META: Record<
   { label: string; shortLabel: string; badgeClass: string; description: string }
 > = {
   confirmed_fact: {
-    label: "Confirmed Fact",
+    label: "Confirmed fact",
     shortLabel: "Confirmed",
-    badgeClass: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    badgeClass:
+      "bg-[var(--positive-muted)] text-[var(--positive)] border-[var(--positive-border)]",
     description: "Verified information safe to state directly in live conversations.",
   },
   awaiting_verification: {
-    label: "Awaiting Verification",
+    label: "Awaiting verification",
     shortLabel: "Unverified",
-    badgeClass: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    badgeClass:
+      "bg-[var(--warning-muted)] text-[var(--warning)] border-[var(--warning-border)]",
     description: "User-provided note that still requires confirmation before stating as fact.",
   },
   assumption: {
     label: "Assumption",
     shortLabel: "Assumption",
-    badgeClass: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    badgeClass:
+      "bg-[var(--accent-muted)] text-[var(--accent-text)] border-[var(--border-strong)]",
     description: "Working assumption; must not be presented as a verified fact.",
   },
   missing_info: {
-    label: "Missing Information",
+    label: "Missing information",
     shortLabel: "Missing",
-    badgeClass: "bg-rose-500/15 text-rose-400 border-rose-500/30",
+    badgeClass:
+      "bg-[var(--negative-muted)] text-[var(--negative)] border-[var(--negative-border)]",
     description: "Identified knowledge gap that needs an answer.",
   },
   hypothetical_example: {
-    label: "Hypothetical Example",
+    label: "Hypothetical example",
     shortLabel: "Hypothetical",
-    badgeClass: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+    badgeClass:
+      "bg-surface-3 text-[var(--text-secondary)] border-border-strong",
     description: "Illustrative example only; never cite as real data.",
   },
   approved_template: {
-    label: "Approved Template",
+    label: "Approved template",
     shortLabel: "Approved",
-    badgeClass: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+    badgeClass:
+      "bg-[var(--info-muted)] text-[var(--info)] border-[var(--info-border)]",
     description: "Pre-approved phrasing ready for natural spoken delivery.",
   },
 };

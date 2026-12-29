@@ -29,7 +29,7 @@ export default async function OverviewPage() {
         />
         <div className="card p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warning)]" strokeWidth={1.5} />
             <div>
               <h2 className="text-base font-medium">Environment Configuration Needed</h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -98,16 +98,16 @@ export default async function OverviewPage() {
     <div className="space-y-6">
       <PageHeader
         title="Overview"
-        description="Prepare your context, practice responses, and launch your real-time conversation copilot."
+        description="Prepare your context, rehearse answers, and launch a real-time conversation session."
         actions={
           <>
             <Link href="/profiles?new=1" className="btn-secondary">
-              <Plus className="h-4 w-4" />
-              New Profile
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New profile
             </Link>
             <Link href="/live" className="btn-primary">
-              <Radio className="h-4 w-4" />
-              Start Live Session
+              <Radio className="h-4 w-4" strokeWidth={1.5} />
+              Start live session
             </Link>
           </>
         }
@@ -115,87 +115,91 @@ export default async function OverviewPage() {
 
       {/* Top Metrics & Status Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Saved AI Profiles
+            <span className="text-xs text-[var(--text-secondary)]">
+              Saved profiles
             </span>
-            <Users className="h-4 w-4 text-accent" />
+            <Users className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-semibold">{profileList.length}</p>
+          <p className="mt-3 font-mono text-[28px] font-medium leading-none tabular-nums">
+            {profileList.length}
+          </p>
           <Link
             href="/profiles"
-            className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
-            Manage profiles <ArrowRight className="h-3 w-3" />
+            Manage profiles <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </Link>
         </div>
 
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              AI Connection Status
+            <span className="text-xs text-[var(--text-secondary)]">
+              AI provider
             </span>
-            <KeyRound className="h-4 w-4 text-accent" />
+            <KeyRound className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
           </div>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-3 flex items-center gap-2">
             {connectedAi ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span className="text-sm font-semibold capitalize">
+                <span className="status-dot bg-[var(--positive)]" aria-hidden="true" />
+                <span className="text-sm font-medium capitalize">
                   {connectedAi.provider.replace("_", " ")}
                 </span>
               </>
             ) : aiConfigs.length > 0 ? (
               <>
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
-                <span className="text-sm font-semibold">Saved (Untested)</span>
+                <span className="status-dot bg-[var(--warning)]" aria-hidden="true" />
+                <span className="text-sm font-medium">Saved (untested)</span>
               </>
             ) : (
               <>
-                <span className="h-2 w-2 rounded-full bg-rose-400" />
-                <span className="text-sm font-semibold">Not configured</span>
+                <span className="status-dot bg-[var(--negative)]" aria-hidden="true" />
+                <span className="text-sm font-medium">Not configured</span>
               </>
             )}
           </div>
           <Link
             href="/settings/api"
-            className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
-            Configure API keys <ArrowRight className="h-3 w-3" />
+            Configure keys <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </Link>
         </div>
 
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Speech Recognition
+            <span className="text-xs text-[var(--text-secondary)]">
+              Speech engine
             </span>
-            <Mic className="h-4 w-4 text-accent" />
+            <Mic className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 truncate text-sm font-semibold">
+          <p className="mt-3 truncate text-sm font-medium capitalize">
             {sttConfigs[0]?.provider
               ? sttConfigs[0].provider.replace("_", " ")
-              : settings?.default_stt_provider?.replace("_", " ") || "Browser Web Speech"}
+              : settings?.default_stt_provider?.replace("_", " ") || "Browser web speech"}
           </p>
-          <p className="mt-2 text-xs text-[var(--text-muted)]">
+          <p className="mt-3 font-mono text-xs text-[var(--text-muted)]">
             Input: {settings?.default_input_language || "en-US"}
           </p>
         </div>
 
-        <div className="card p-4">
+        <div className="card p-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Recent Live Sessions
+            <span className="text-xs text-[var(--text-secondary)]">
+              Recent sessions
             </span>
-            <Radio className="h-4 w-4 text-accent" />
+            <Radio className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
           </div>
-          <p className="mt-2 text-2xl font-semibold">{sessionList.length}</p>
+          <p className="mt-3 font-mono text-[28px] font-medium leading-none tabular-nums">
+            {sessionList.length}
+          </p>
           <Link
             href="/history"
-            className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
-            View session history <ArrowRight className="h-3 w-3" />
+            View history <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </Link>
         </div>
       </div>
@@ -204,34 +208,43 @@ export default async function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Link
           href="/knowledge"
-          className="card p-5 hover:border-border-strong transition-colors"
+          className="card p-5 hover:border-border-strong transition-colors duration-150"
         >
-          <BookOpen className="h-5 w-5 text-accent" />
-          <h3 className="mt-3 text-sm font-semibold">1. Knowledge Base</h3>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Upload PDF/DOCX/MD decks and organize confirmed facts vs. unverified notes.
+          <div className="flex items-center justify-between">
+            <BookOpen className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+            <span className="font-mono text-xs text-[var(--text-muted)]">01</span>
+          </div>
+          <h2 className="mt-3 text-sm font-medium">Knowledge base</h2>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+            Upload PDF, DOCX, or Markdown decks and separate confirmed facts from working notes.
           </p>
         </Link>
 
         <Link
           href="/prep"
-          className="card p-5 hover:border-border-strong transition-colors"
+          className="card p-5 hover:border-border-strong transition-colors duration-150"
         >
-          <MessageSquare className="h-5 w-5 text-accent" />
-          <h3 className="mt-3 text-sm font-semibold">2. Preparation &amp; Mock Practice</h3>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Ask unlimited prep questions, run a readiness check, and rehearse with AI role-play.
+          <div className="flex items-center justify-between">
+            <MessageSquare className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+            <span className="font-mono text-xs text-[var(--text-muted)]">02</span>
+          </div>
+          <h2 className="mt-3 text-sm font-medium">Preparation and practice</h2>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+            Run a readiness audit, test tough questions, and rehearse with the AI interviewer.
           </p>
         </Link>
 
         <Link
           href="/live"
-          className="card p-5 hover:border-border-strong transition-colors"
+          className="card p-5 hover:border-border-strong transition-colors duration-150"
         >
-          <CheckCircle2 className="h-5 w-5 text-accent" />
-          <h3 className="mt-3 text-sm font-semibold">3. Live Conversation Room</h3>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Stream live microphone audio, see real-time transcripts, and get truthful spoken suggestions.
+          <div className="flex items-center justify-between">
+            <CheckCircle2 className="h-4 w-4 text-[var(--accent-text)]" strokeWidth={1.5} />
+            <span className="font-mono text-xs text-[var(--text-muted)]">03</span>
+          </div>
+          <h2 className="mt-3 text-sm font-medium">Live conversation room</h2>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+            Stream live audio, follow real-time transcripts, and surface profile-grounded phrasing.
           </p>
         </Link>
       </div>
@@ -240,8 +253,8 @@ export default async function OverviewPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recently Used Profiles</h2>
-            <Link href="/profiles" className="text-xs text-accent hover:underline">
+            <h2 className="text-sm font-medium">Recently used profiles</h2>
+            <Link href="/profiles" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               All profiles
             </Link>
           </div>
@@ -251,15 +264,15 @@ export default async function OverviewPage() {
                 No AI profiles created yet.
               </p>
               <Link href="/profiles?new=1" className="btn-primary mt-3">
-                Create your first profile
+                Create profile
               </Link>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {profileList.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-2 px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-3 px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p.name}</p>
@@ -279,7 +292,7 @@ export default async function OverviewPage() {
                       href={`/live?profileId=${p.id}`}
                       className="btn-secondary px-2.5 py-1 text-xs"
                     >
-                      Go Live
+                      Go live
                     </Link>
                   </div>
                 </div>
@@ -290,41 +303,47 @@ export default async function OverviewPage() {
 
         <div className="card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recent Conversations</h2>
-            <Link href="/history" className="text-xs text-accent hover:underline">
+            <h2 className="text-sm font-medium">Recent conversations</h2>
+            <Link href="/history" className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
               View all
             </Link>
           </div>
           {sessionList.length === 0 ? (
             <div className="rounded-lg border border-dashed border-border-subtle p-6 text-center">
               <p className="text-sm text-[var(--text-secondary)]">
-                No live conversation sessions recorded yet.
+                No live sessions recorded yet.
               </p>
               <Link href="/live" className="btn-secondary mt-3">
-                Open Live Room
+                Open live room
               </Link>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {sessionList.map((s) => (
                 <Link
                   key={s.id}
                   href={`/history?sessionId=${s.id}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-2 px-3.5 py-2.5 hover:border-border-strong transition-colors"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-3 px-3.5 py-2.5 hover:border-border-strong transition-colors duration-150"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{s.title}</p>
-                    <p className="truncate text-xs text-[var(--text-muted)]">
+                    <p className="truncate font-mono text-xs text-[var(--text-muted)]">
                       {s.stt_provider} · {s.ai_model} · {formatRelativeDate(s.started_at)}
                     </p>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs ${
                       s.status === "active"
-                        ? "bg-emerald-500/15 text-emerald-400"
-                        : "bg-surface-3 text-[var(--text-secondary)]"
+                        ? "bg-[var(--positive-muted)] text-[var(--positive)]"
+                        : "bg-surface-2 text-[var(--text-secondary)]"
                     }`}
                   >
+                    <span
+                      className={`status-dot ${
+                        s.status === "active" ? "bg-[var(--positive)]" : "bg-[var(--text-muted)]"
+                      }`}
+                      aria-hidden="true"
+                    />
                     {s.status}
                   </span>
                 </Link>

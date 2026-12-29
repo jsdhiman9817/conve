@@ -174,24 +174,24 @@ export default function ReadinessPage() {
   const statusBadge = (status: ReadinessReport["status"]) => {
     if (status === "ready") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          Ready for Live Conversation
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--positive-muted)] px-2.5 py-1 text-xs font-medium text-[var(--positive)]">
+          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+          Ready for live conversation
         </span>
       );
     }
     if (status === "needs_verification") {
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-400">
-          <AlertTriangle className="h-3.5 w-3.5" />
-          Needs Verification
+        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--warning-muted)] px-2.5 py-1 text-xs font-medium text-[var(--warning)]">
+          <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} />
+          Needs verification
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 text-xs font-medium text-rose-400">
-        <ShieldAlert className="h-3.5 w-3.5" />
-        Incomplete Information
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--negative-muted)] px-2.5 py-1 text-xs font-medium text-[var(--negative)]">
+        <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.5} />
+        Incomplete information
       </span>
     );
   };
@@ -204,6 +204,7 @@ export default function ReadinessPage() {
         actions={
           <>
             <select
+              aria-label="Select AI profile"
               value={selectedProfileId}
               onChange={(e) => setSelectedProfileId(e.target.value)}
               className="input-field w-56"
@@ -221,11 +222,11 @@ export default function ReadinessPage() {
               className="btn-primary"
             >
               {analyzing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
               ) : (
-                <RefreshCw className="h-4 w-4" />
+                <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
               )}
-              {analyzing ? "Analyzing..." : "Run Readiness Check"}
+              {analyzing ? "Analyzing" : "Run readiness check"}
             </button>
           </>
         }
@@ -240,17 +241,17 @@ export default function ReadinessPage() {
           description="Create an AI profile first to verify its readiness before a live conversation."
           action={
             <Link href="/profiles?new=1" className="btn-primary">
-              Create Profile
+              Create profile
             </Link>
           }
         />
       ) : loading ? (
-        <LoadingState label="Loading readiness report..." />
+        <LoadingState label="Loading readiness report" />
       ) : !report ? (
         <EmptyState
           icon={CheckCircle2}
           title="No readiness check run yet"
-          description="Run an AI Readiness Check to inspect missing details, unverified claims, and possible sponsor or interviewer objections."
+          description="Run a readiness check to inspect missing details, unverified claims, and possible objections."
           action={
             <button
               type="button"
@@ -258,8 +259,8 @@ export default function ReadinessPage() {
               disabled={analyzing}
               className="btn-primary"
             >
-              {analyzing && <Loader2 className="h-4 w-4 animate-spin" />}
-              Run Readiness Check
+              {analyzing && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />}
+              Run readiness check
             </button>
           }
         />
@@ -270,8 +271,8 @@ export default function ReadinessPage() {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-3">
                 {statusBadge(report.status)}
-                <span className="text-xs text-[var(--text-muted)]">
-                  Readiness Score: {report.readiness_score}/100
+                <span className="font-mono text-xs tabular-nums text-[var(--text-muted)]">
+                  Score: {report.readiness_score}/100
                 </span>
               </div>
               <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
@@ -279,7 +280,7 @@ export default function ReadinessPage() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-border-strong bg-surface-2 text-xl font-bold">
+              <div className="flex h-16 w-16 items-center justify-center rounded-xl border border-border-strong bg-surface-3 font-mono text-xl font-medium tabular-nums">
                 {report.readiness_score}%
               </div>
             </div>
@@ -287,15 +288,15 @@ export default function ReadinessPage() {
 
           {/* Checklist Items */}
           <div className="space-y-3">
-            <h2 className="text-sm font-semibold">
-              Preparation Checklist ({report.checklist.filter((c) => c.resolved).length}/
+            <h2 className="text-sm font-medium tabular-nums">
+              Preparation checklist ({report.checklist.filter((c) => c.resolved).length}/
               {report.checklist.length} resolved)
             </h2>
 
             {report.checklist.map((item) => (
               <div
                 key={item.id}
-                className={`card p-4 transition-opacity ${
+                className={`card p-4 transition-opacity duration-150 ${
                   item.resolved ? "opacity-65" : ""
                 }`}
               >
@@ -303,37 +304,37 @@ export default function ReadinessPage() {
                   <button
                     type="button"
                     onClick={() => toggleItem(item.id, !item.resolved)}
-                    className="mt-0.5 shrink-0 text-accent"
+                    className="mt-0.5 shrink-0 text-[var(--text-secondary)]"
                     aria-label={item.resolved ? "Mark unresolved" : "Mark resolved"}
                   >
                     {item.resolved ? (
-                      <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                      <CheckCircle2 className="h-5 w-5 text-[var(--positive)]" strokeWidth={1.5} />
                     ) : (
-                      <Circle className="h-5 w-5 text-[var(--text-muted)]" />
+                      <Circle className="h-5 w-5 text-[var(--text-muted)]" strokeWidth={1.5} />
                     )}
                   </button>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`text-sm font-semibold ${
+                        className={`text-sm font-medium ${
                           item.resolved ? "line-through text-[var(--text-muted)]" : ""
                         }`}
                       >
                         {item.title}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
+                        className={`rounded-md px-2 py-0.5 text-xs font-medium capitalize ${
                           item.severity === "high"
-                            ? "bg-rose-500/15 text-rose-400"
+                            ? "bg-[var(--negative-muted)] text-[var(--negative)]"
                             : item.severity === "medium"
-                              ? "bg-amber-500/15 text-amber-400"
+                              ? "bg-[var(--warning-muted)] text-[var(--warning)]"
                               : "bg-surface-3 text-[var(--text-secondary)]"
                         }`}
                       >
                         {item.severity}
                       </span>
-                      <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                      <span className="rounded-md bg-surface-3 px-2 py-0.5 text-xs text-[var(--text-muted)]">
                         {item.category.replace("_", " ")}
                       </span>
                     </div>
