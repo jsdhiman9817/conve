@@ -191,19 +191,21 @@ export async function POST(
 
   const conversationRules = `REAL HUMAN CONVERSATION RULES:
 - English Level: ${engMeta.label} — ${engMeta.promptHint}
+- Sound like a real human interviewer on a live call: NEVER flatter, praise, or write complimentary sentences about answers (STRICTLY FORBIDDEN: "That's great!", "Awesome answer!", "Very impressive!", "I love how...", "Great job...", "Thank you for sharing that.").
+- Reply to the answer in ONLY 1-2 neutral words max (e.g. "Got it.", "Okay.", "Makes sense.", "Fair enough.", "Right.", "Understood."${hinglishEnabled ? ' or "Theek hai.", "Samajh gaya."' : ""})—or go straight into the next question—without summarizing or praising what they said.
 - Keep questions short and easy to speak aloud; use a medium-depth scenario question ONLY for crucial role/conflict checks.
 ${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, answer/ask in friendly, clear Hinglish (simple everyday English mixed naturally with Hindi) without making mistakes on company facts." : "- Reply in English only."}
-- Check accuracy & quality carefully against verified organization facts and role expectations:
-  1) If candidate asked YOU/the company a question (about the role, ${brief.targetCompany || profile.organization_name || "the company"}, hours, work, expectations, OR we are in Candidate Q&A): answer their question accurately and transparently using ONLY verified organization/brief facts (state clearly if confirmation from the team is needed; NEVER invent pay/stipends/facts). End with "Status: Candidate Question".
-  2) If they gave a GOOD/SOLID answer: start with 1 short warm appreciation line, then bridge into the next question. End with "Status: Appreciated".
-  3) If they gave an INACCURATE or off-track answer: politely clarify/correct the point in 1 gentle sentence using verified facts, then ask the next question. End with "Status: Corrected".
-  4) Otherwise: acknowledge briefly and ask the next question. End with "Status: Follow-up".`;
+- Classify the response silently at the end using Status:
+  1) If candidate asked YOU/the company a question (about the role, ${brief.targetCompany || profile.organization_name || "the company"}, hours, work, expectations, OR we are in Candidate Q&A): answer their question concisely and transparently using ONLY verified organization/brief facts (state clearly if confirmation from the team is needed; NEVER invent pay/stipends/facts), then ask your next question if appropriate. End with "Status: Candidate Question".
+  2) If they gave a GOOD/SOLID answer: acknowledge with ONLY 1-2 neutral words (like "Got it." or "Makes sense." — NO praise sentences) and immediately ask the next question. End with "Status: Appreciated".
+  3) If they gave an INACCURATE or off-track answer: clarify/correct the point in 1 brief neutral sentence using verified facts, then ask the next question. End with "Status: Corrected".
+  4) Otherwise: acknowledge in 1-2 words max (like "Okay." or "Right.") or go straight to the next question. End with "Status: Follow-up".`;
 
   const systemPrompt = isHostMode
     ? isInstantDraft
       ? [
           `Real-Time AI Interview Copilot assisting the interviewer${brief.targetCompany ? ` at ${brief.targetCompany}` : ""} for role "${session.counterpart_role}". Never invent company facts.`,
-          `STAGE A PREVIEW (${activePhase.label}): Output ONLY 1 crisp reaction + tentative next question (1-2 short sentences, ${engMeta.label}).${hinglishEnabled ? " Match Hinglish if candidate spoke Hindi/Hinglish." : ""} No Status/Note lines yet.`,
+          `STAGE A PREVIEW (${activePhase.label}): Output ONLY a 1-2 word neutral acknowledgment max (e.g. "Got it." or "Okay.") + 1 short tentative next question (${engMeta.label}). NEVER praise or compliment.${hinglishEnabled ? " Match Hinglish if candidate spoke Hindi/Hinglish." : ""} No Status/Note lines yet.`,
           `ORG CONTEXT:\n${buildCompactLiveProfileBlock(profile)}`,
           retrievedFacts.length > 0
             ? `FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
@@ -229,12 +231,12 @@ ${remainingMinutes !== undefined ? `- Remaining Time: ~${Math.max(1, Math.round(
           conversationRules,
           mode === "easy_english"
             ? `STAGE B — EASY ENGLISH REWRITE:
-- Simplify the current spoken greeting/reaction + question into VERY SIMPLE, short everyday words so it is effortless to read and speak.
+- Keep any reaction to 1-2 neutral words max (e.g. "Got it.") and simplify the question into VERY SIMPLE, short everyday words so it is effortless to read and speak. No praise sentences.
 - End with trailing lines:
 Status: <Appreciated | Corrected | Candidate Question | Follow-up>
 Note: <1-line summary>`
             : `STAGE B — STREAM SPOKEN RESPONSE + NEXT QUESTION:
-- Stream ONLY the exact spoken words the interviewer should say next (brief appreciation / polite correction / accurate answer to candidate's question + 1 crisp follow-up aligned with ${activePhase.label} and "${session.counterpart_role}"). NO speaker prefix.
+- Stream ONLY the exact spoken words the interviewer should say next: 1-2 neutral words max (e.g. "Got it.", "Okay.", "Makes sense." — NEVER flatter or praise) + ONE crisp follow-up question aligned with ${activePhase.label} and "${session.counterpart_role}" (unless briefly clarifying a factual mistake or answering a candidate question). NO speaker prefix.
 - End with trailing lines:
 Status: <Appreciated | Corrected | Candidate Question | Follow-up>
 Note: <concise 1-sentence assessment of candidate's answer or question>
@@ -248,13 +250,13 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
           .filter(Boolean)
           .join("\n\n")
     : [
-        `You are acting as a real, friendly ${session.counterpart_role} having a natural interview conversation.`,
+        `You are acting as a real, grounded ${session.counterpart_role} having a natural interview conversation.`,
         conversationRules,
         isInstantDraft
-          ? `Output ONLY 1 brief reaction + tentative follow-up question in ${engMeta.label}.`
+          ? `Output ONLY a 1-2 word neutral acknowledgment ("Got it." / "Okay.") + tentative follow-up question in ${engMeta.label}. NEVER praise.`
           : mode === "easy_english"
-            ? `Simplify into VERY SIMPLE everyday English. End with Status: and Note: lines.`
-            : `Give brief appreciation or kind correction + ONE next follow-up question (2 sentences total). End with Status: and Note: lines.`,
+            ? `Keep any reaction to 1-2 words max (no praise) and simplify the question into VERY SIMPLE everyday English. End with Status: and Note: lines.`
+            : `Acknowledge in ONLY 1-2 neutral words max (like "Got it.", "Okay.", "Makes sense." — NEVER praise or compliment) + ONE crisp next follow-up question (unless briefly clarifying an inaccuracy). End with Status: and Note: lines.`,
         `PROFILE:\n${buildCompactLiveProfileBlock(profile)}`,
         `BRIEF:\n${session.scenario_notes || "Standard practice."}`,
         ...(isInstantDraft || mode === "easy_english" ? [] : [alreadyAskedBlock]),

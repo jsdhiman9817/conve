@@ -83,13 +83,13 @@ export const INTERVIEW_STYLE_OPTIONS: Array<{
     id: "realistic",
     label: "Realistic Company Interview",
     promptHint:
-      "Conduct a structured, real-company interview with natural follow-ups based closely on what was just said.",
+      "Conduct a structured, real-company interview. Acknowledge answers in 1-2 neutral words max (no flattery or praise) and ask crisp follow-ups based closely on what was just said.",
   },
   {
     id: "supportive",
     label: "Warm & Welcoming",
     promptHint:
-      "Keep a warm, encouraging conversational tone while asking clear, structured questions one at a time.",
+      "Keep a calm, respectful conversational tone without over-praising answers; acknowledge in 1-2 words max and ask clear, structured questions one at a time.",
   },
   {
     id: "challenging",
@@ -381,6 +381,50 @@ export interface CandidateScorecard {
   summary: string;
 }
 
+const PRAISE_PREFIX_PATTERNS: RegExp[] = [
+  /^(?:that(?:'s| is| was| sounds)|this is|it(?:'s| is))\s+(?:a\s+)?(?:really\s+|very\s+|super\s+|truly\s+)?(?:great|awesome|amazing|impressive|wonderful|fantastic|solid|nice|excellent|good|insightful|thoughtful|strong|brilliant|clear)\b[^.!?]*[.!]\s+/i,
+  /^(?:great|awesome|amazing|wonderful|fantastic|impressive|excellent|solid|nice)\s+(?:job|work|answer|point|approach|explanation|example|overview|summary|start|initiative|leadership)\b[^.!?]*[.!]\s+/i,
+  /^i\s+(?:really\s+)?(?:like|love|appreciate|admire)\s+(?:that|how|your)\b[^.!?]*[.!]\s+/i,
+  /^(?:thank you|thanks)(?:\s+so much)?\s+for\s+sharing\b[^.!?]*[.!]\s+/i,
+  /^(?:well\s+(?:done|said|explained)|kudos|love\s+that)\b[^.!?]*[.!]\s+/i,
+];
+
+const SHORT_NEUTRAL_ACK_RE =
+  /^(?:got it|okay|ok|makes sense|fair enough|understood|right|noted|sure|theek hai|samajh gaya|sahi hai)\b/i;
+
+/**
+ * Replaces unsolicited multi-word flattery openers with a crisp 1-2 word
+ * interviewer acknowledgment while preserving factual corrections and Q&A answers.
+ */
+export function condenseInterviewerReaction(
+  text: string,
+  reactionStatus: AnswerReactionStatus = "followup"
+): string {
+  const trimmed = text.trim();
+  if (
+    !trimmed ||
+    reactionStatus === "candidate_question" ||
+    reactionStatus === "corrected"
+  ) {
+    return trimmed;
+  }
+
+  for (const pattern of PRAISE_PREFIX_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      const remainder = trimmed.slice(match[0].length).trim();
+      if (remainder.length >= 10) {
+        if (SHORT_NEUTRAL_ACK_RE.test(remainder)) {
+          return remainder;
+        }
+        return `Got it. ${remainder}`;
+      }
+    }
+  }
+
+  return trimmed;
+}
+
 /**
  * Parses natural streamed interviewer turns containing optional trailing
  * `Status: Appreciated | Corrected | Candidate Question | Follow-up` and `Note: ...` metadata.
@@ -441,7 +485,7 @@ export function parseLiveInterviewerOutput(rawText: string): {
   text = text.replace(/\n+\s*(?:Statu?s?|No?t?e?)\s*:?\s*$/i, "").trim();
 
   return {
-    spokenResponse: text,
+    spokenResponse: condenseInterviewerReaction(text, reactionStatus),
     reactionStatus,
     assessmentNote,
   };

@@ -12,7 +12,10 @@ import {
   getCachedMockSession,
   getCachedProfile,
 } from "@/lib/live/context-cache";
-import { parseInterviewerBrief } from "@/lib/mock/interviewer";
+import {
+  condenseInterviewerReaction,
+  parseInterviewerBrief,
+} from "@/lib/mock/interviewer";
 import { getAuthenticatedContext } from "@/lib/supabase/server";
 import { safeJsonParse } from "@/lib/utils";
 import type { AIProfile, MockFeedback, MockSession } from "@/types/domain";
@@ -214,7 +217,7 @@ ${turns.map((t) => `${t.speaker === "partner" ? "INTERVIEWER_QUESTION" : "CANDID
 
 INSTRUCTIONS FOR NEXT QUESTION:
 - Listen closely to what the candidate just said above.
-- Propose ONE natural, sharp follow-up question (1-2 sentences max, plain spoken English, NO speaker label) for the human interviewer to read off the screen and ask the candidate next.
+- NEVER flatter, praise, or write complimentary sentences (no "Great answer!", "Awesome!", "Very impressive!", "Thank you for sharing!"). Acknowledge in at most 1-2 neutral words (e.g., "Got it.", "Okay.", "Makes sense.") or go straight to proposing ONE natural, sharp follow-up question (1-2 sentences max, plain spoken English, NO speaker label) for the human interviewer to read off the screen.
 - Probe missing concrete proof, ownership, or pivot logically to an uncovered topic from Focus Topics. Never repeat earlier questions.
 
 Return ONLY valid JSON (no markdown fences) with this exact structure:
@@ -234,9 +237,9 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     "explanation": "<objective 2-sentence interviewer assessment of the candidate's response quality>",
     "suggested_followups": ["<alternative follow-up question 1>", "<alternative follow-up question 2>"]
   },
-  "next_partner_question": "<the exact crisp next question for the human interviewer to ask the candidate on screen>"
+  "next_partner_question": "<optional 1-2 word neutral acknowledgment (e.g. 'Got it.' or 'Okay.') + the exact crisp next question — NO praise>"
 }`
-    : `You are both a supportive English communication coach AND an attentive live ${session.counterpart_role} interviewing the user.
+    : `You are both a supportive English communication coach AND a realistic live ${session.counterpart_role} interviewing the user.
 Never shame the user for grammar mistakes. Focus on clear, genuine spoken communication grounded ONLY in verified profile facts.
 
 ${TRUTHFULNESS_CORE_DIRECTIVE}
@@ -259,7 +262,8 @@ ${turns.map((t) => `${t.speaker.toUpperCase()}: ${t.content}`).join("\n")}
 
 INSTRUCTIONS FOR NEXT QUESTION:
 - Listen closely to what the user just answered above.
-- Acknowledge naturally in 1 brief clause if appropriate, then ask ONE crisp, sharp follow-up question (1-2 sentences max so it is easy to read on screen and speak aloud).
+- Put coaching praise/encouragement ONLY inside "feedback", NEVER inside "next_partner_question".
+- For "next_partner_question": sound like a real interviewer—acknowledge in at most 1-2 neutral words (e.g., "Got it.", "Okay.", "Makes sense.") or go straight into ONE crisp, sharp follow-up question (1-2 sentences max, no flattery).
 - Probe an interesting detail, missing metric, or move to the next uncovered topic from the Interviewer Brief. Do NOT repeat earlier questions.
 
 Return ONLY valid JSON (no markdown fences) with this exact structure:
@@ -279,7 +283,7 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
     "explanation": "<encouraging 2-3 sentence explanation of strengths and what improved>",
     "suggested_followups": ["<follow-up question user could ask>", "<second option>"]
   },
-  "next_partner_question": "<the ${session.counterpart_role}'s single realistic next reaction and ONE crisp follow-up question>"
+  "next_partner_question": "<1-2 word neutral reaction max (no praise) + ONE crisp follow-up question>"
 }`;
 
   const { text } = await adapter.complete({
@@ -290,7 +294,7 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
       {
         role: "system",
         content:
-          "You are an encouraging communication coach and realistic live interviewer. Return valid JSON only.",
+          "You are a realistic live interviewer and communication coach. Keep next_partner_question crisp with at most 1-2 neutral acknowledgment words and no praise. Return valid JSON only.",
       },
       { role: "user", content: evalPrompt },
     ],
@@ -323,9 +327,10 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
   };
 
   const feedback = parsedAI.feedback ?? fallbackFeedback;
-  const nextQuestion =
-    parsedAI.next_partner_question?.trim() ||
-    "Thank you for explaining that. Could you share a specific example or measurable outcome from your work?";
+  const rawNextQuestion = parsedAI.next_partner_question?.trim();
+  const nextQuestion = rawNextQuestion
+    ? condenseInterviewerReaction(rawNextQuestion, "followup")
+    : "Got it. Could you share a specific example or measurable outcome from your work?";
 
   const [turnsInsertRes] = await Promise.all([
     supabase
