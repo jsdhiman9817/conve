@@ -525,9 +525,11 @@ export default function ApiSettingsPage() {
                   value={sttKey}
                   onChange={(e) => setSttKey(e.target.value)}
                   placeholder={
-                    sttProvider.startsWith("openai")
-                      ? "Optional if OpenAI is connected"
-                      : "Paste your API key"
+                    sttProvider === "groq_whisper"
+                      ? "Optional if Groq AI key is connected"
+                      : sttProvider.startsWith("openai")
+                        ? "Optional if OpenAI is connected"
+                        : "Paste your API key"
                   }
                   className="input-field font-mono text-xs"
                 />

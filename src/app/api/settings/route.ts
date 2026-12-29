@@ -10,7 +10,13 @@ const settingsSchema = z.object({
     .optional(),
   default_ai_model: z.string().max(120).nullable().optional(),
   default_stt_provider: z
-    .enum(["deepgram", "openai_realtime", "openai_whisper", "browser_speech"])
+    .enum([
+      "deepgram",
+      "openai_realtime",
+      "openai_whisper",
+      "groq_whisper",
+      "browser_speech",
+    ])
     .nullable()
     .optional(),
   default_input_language: z.string().max(24).optional(),

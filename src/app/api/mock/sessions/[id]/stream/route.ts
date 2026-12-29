@@ -157,7 +157,7 @@ export async function POST(
 
   const contextRetrievalMs = Date.now() - contextStartMs;
   const targetModel = isInstantDraft
-    ? selectFastDraftModel(credential.provider, credential.model)
+    ? selectFastDraftModel(credential.provider, credential.model, credential.baseUrl)
     : credential.model;
 
   const isHostMode = brief.interviewMode === "host_interviewer";

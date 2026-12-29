@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   buildCompactLiveProfileBlock,
   invalidateProfileCaches,
+  matchPrewarmedLiveResponse,
   retrieveFastLiveKnowledge,
+  setPrewarmedAnswers,
 } from "@/lib/live/context-cache";
 import { formatProfileSummaryBlock } from "@/lib/knowledge/retriever";
 import type { AIProfile } from "@/types/domain";
@@ -233,5 +235,95 @@ describe("Live Pipeline Latency Benchmarks", () => {
 
     expect(results.map((r) => r.title)).toContain("Personal Introduction");
     expect(results.map((r) => r.title)).not.toContain("architecture.pdf (Part 1)");
+  });
+
+  it("matches pre-warmed intro, org, and FAQ answers deterministically while excluding budget questions", async () => {
+    invalidateProfileCaches("user-fast", "prof-fast");
+    const db = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => {
+              if (table === "knowledge_items") {
+                return Promise.resolve({
+                  data: [
+                    {
+                      id: "faq-deliverables",
+                      title: "Title Sponsor Deliverables",
+                      item_type: "faq",
+                      classification: "approved_template",
+                      content:
+                        "Title sponsors receive main-stage branding, booth access, and 350+ developer reach.",
+                    },
+                  ],
+                  error: null,
+                });
+              }
+              return {
+                eq: () => ({
+                  limit: () => Promise.resolve({ data: [], error: null }),
+                }),
+              };
+            },
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    // Warm snapshot cache so FAQ matching can run cleanly without network delay
+    await retrieveFastLiveKnowledge(
+      db,
+      "user-fast",
+      "prof-fast",
+      "sponsor deliverables",
+      3
+    );
+
+    const profile = {
+      id: "prof-fast",
+      user_id: "user-fast",
+      profile_name: "Jatin",
+      preferred_language: "English",
+      user_introduction: "I am Jatin, Founder of Ergons.",
+    } as unknown as AIProfile;
+
+    setPrewarmedAnswers("user-fast", "prof-fast", {
+      preferredLanguage: "English",
+      intro: "Hi, I'm Jatin, Founder of Ergons, where we host free developer meetups.",
+      org: "Ergons connects 350+ builders across Delhi NCR through hands-on meetups.",
+      factsUsed: [],
+    });
+
+    const introHit = matchPrewarmedLiveResponse({
+      userId: "user-fast",
+      profile,
+      utterance: "Can you tell me a bit about yourself?",
+      responseLanguage: "English",
+    });
+    expect(introHit?.text).toContain("Founder of Ergons");
+
+    const orgHit = matchPrewarmedLiveResponse({
+      userId: "user-fast",
+      profile,
+      utterance: "What does your organization actually do?",
+      responseLanguage: "English",
+    });
+    expect(orgHit?.text).toContain("350+ builders");
+
+    const faqHit = matchPrewarmedLiveResponse({
+      userId: "user-fast",
+      profile,
+      utterance: "What are the title sponsor deliverables?",
+      responseLanguage: "English",
+    });
+    expect(faqHit?.text).toContain("main-stage branding");
+
+    const budgetMiss = matchPrewarmedLiveResponse({
+      userId: "user-fast",
+      profile,
+      utterance: "What is your sponsorship budget for this event?",
+      responseLanguage: "English",
+    });
+    expect(budgetMiss).toBeNull();
   });
 });

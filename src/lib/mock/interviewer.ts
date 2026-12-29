@@ -291,10 +291,25 @@ export function computeInterviewPhase(params: {
  * Tighter pause-hold tuned specifically for live speech-to-question responsiveness:
  * Web Speech / Deepgram already fire `final` after endpointing, so keep extra wait minimal.
  */
-export function computeInterviewerHoldMs(text: string): number {
+export function computeInterviewerHoldMs(
+  text: string,
+  options?: { turboMode?: boolean; speechFinal?: boolean }
+): number {
   const cleaned = text.trim();
+  const isTrailingConj = /\b(and|or|so|because|but|like|about|with)\s*$/i.test(
+    cleaned
+  );
+  if (options?.turboMode) {
+    if (!cleaned) return 100;
+    if (isTrailingConj) return 400;
+    if (options.speechFinal || cleaned.endsWith("?") || cleaned.endsWith(".")) {
+      return 100;
+    }
+    return 150;
+  }
+
   if (!cleaned) return 450;
-  if (/\b(and|or|so|because|but|like|about|with)\s*$/i.test(cleaned)) {
+  if (isTrailingConj) {
     return 950;
   }
   if (cleaned.endsWith("?") || cleaned.endsWith(".")) {

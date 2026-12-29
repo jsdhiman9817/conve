@@ -203,7 +203,8 @@ export function selectOptimalModel(
  */
 export function selectFastDraftModel(
   provider: AIProviderId,
-  configuredModel: string
+  configuredModel: string,
+  baseUrl?: string | null
 ): string {
   switch (provider) {
     case "openai":
@@ -226,6 +227,12 @@ export function selectFastDraftModel(
       }
       return configuredModel;
     case "openai_compatible":
+      if (
+        baseUrl?.includes("groq.com") &&
+        configuredModel === "llama-3.3-70b-versatile"
+      ) {
+        return "llama-3.1-8b-instant";
+      }
       return configuredModel;
   }
 }
