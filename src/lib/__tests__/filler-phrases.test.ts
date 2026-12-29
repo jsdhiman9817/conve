@@ -21,6 +21,9 @@ describe("Instant Professional Fillers & Conversation Starters", () => {
     expect(detectQuestionCategory("Tell me about yourself and your role")).toBe(
       "introduction"
     );
+    expect(
+      detectQuestionCategory("can you please tell me a bit about yourself")
+    ).toBe("introduction");
     expect(detectQuestionCategory("What benefits do sponsors get?")).toBe(
       "sponsorship"
     );

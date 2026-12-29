@@ -175,4 +175,63 @@ describe("Live Pipeline Latency Benchmarks", () => {
     expect(res).toEqual([]);
     expect(elapsedMs).toBeLessThan(5);
   });
+
+  it("excludes unrelated 0-overlap document chunks on intro questions", async () => {
+    invalidateProfileCaches("user-intro", "prof-intro");
+    const db = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => {
+              if (table === "knowledge_items") {
+                return Promise.resolve({
+                  data: [
+                    {
+                      id: "item-intro",
+                      title: "Personal Introduction",
+                      classification: "confirmed_fact",
+                      content: "I am a full-stack developer building real-time AI apps.",
+                    },
+                  ],
+                  error: null,
+                });
+              }
+              return {
+                eq: () => ({
+                  limit: () =>
+                    Promise.resolve({
+                      data: [
+                        {
+                          id: "chunk-proj",
+                          chunk_index: 0,
+                          content:
+                            "Key design choices and trade-offs that shaped the distributed cache.",
+                          knowledge_documents: {
+                            file_name: "architecture.pdf",
+                            classification: "confirmed_fact",
+                            status: "ready",
+                          },
+                        },
+                      ],
+                      error: null,
+                    }),
+                }),
+              };
+            },
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const results = await retrieveFastLiveKnowledge(
+      db,
+      "user-intro",
+      "prof-intro",
+      "can you please tell me a bit about yourself",
+      5
+    );
+
+    expect(results.map((r) => r.title)).toContain("Personal Introduction");
+    expect(results.map((r) => r.title)).not.toContain("architecture.pdf (Part 1)");
+  });
 });

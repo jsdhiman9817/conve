@@ -57,11 +57,13 @@ const CATEGORY_PATTERNS: Array<{ category: QuestionCategory; patterns: string[] 
     category: "introduction",
     patterns: [
       "introduce yourself",
-      "tell me about yourself",
+      "about yourself",
+      "about you",
       "who are you",
+      "who you are",
       "your background",
-      "tell us about yourself",
       "what do you do",
+      "walk me through your",
     ],
   },
   {
@@ -157,13 +159,13 @@ export function detectQuestionCategory(text: string): QuestionCategory | null {
     }
   }
 
-  // Only emit neutral starter when a clear question or substantial phrase (>= 5 words) is forming
+  // Only emit neutral starter once enough context is heard so partial intros aren't mislabeled
   const looksLikeQuestion =
     cleaned.includes("?") ||
     /^(what|how|why|when|where|who|which|can|could|would|will|do|does|tell|explain)\b/.test(
       cleaned
     );
-  if (looksLikeQuestion || words.length >= 5) {
+  if (words.length >= 7 || (looksLikeQuestion && cleaned.includes("?"))) {
     return "neutral";
   }
 

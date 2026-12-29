@@ -189,7 +189,7 @@ export async function POST(request: Request) {
     !isInstantDraft &&
       appendToDraft &&
       preliminaryDraft &&
-      preliminaryDraft.trim() &&
+      preliminaryDraft.trim().split(/\s+/).length >= 6 &&
       rewriteMode === "default"
   );
 
@@ -207,15 +207,15 @@ export async function POST(request: Request) {
       : `STAGE B — INTELLIGENT FINALIZATION:
 ${
   preliminaryDraft
-    ? `- Preliminary opening currently shown on screen: "${preliminaryDraft.trim()}"
-- Smoothly refine and complete that opening with confirmed profile facts and clear details.`
-    : "- Provide the complete, crisp, natural spoken reply grounded in confirmed profile facts."
+    ? `- Preliminary opening shown briefly on screen: "${preliminaryDraft.trim()}"
+- Provide the complete, natural spoken response directly answering the speaker's exact question with confirmed profile facts.`
+    : "- Provide the complete, crisp, natural spoken reply directly answering the speaker's exact question grounded in confirmed profile facts."
 }`;
 
   const systemPrompt = isInstantDraft
     ? [
         `Live Conversation Copilot for ${profile.conversation_objective || "conversation"}. Never invent facts, numbers, or commitments.`,
-        `STAGE A PREVIEW (${detectedTopic || "General"}): Output ONLY a natural 1-2 sentence opening in ${responseLanguage || profile.preferred_language || "English"} (${responseStyle || profile.speaking_style}) the user can start reading right now. No labels or preambles.`,
+        `STAGE A PREVIEW (${detectedTopic || "General"}): Output ONLY a natural 1-2 sentence first-person opening in ${responseLanguage || profile.preferred_language || "English"} (${responseStyle || profile.speaking_style}) directly addressing what is being asked. No labels or preambles.`,
         `PROFILE:\n${buildCompactLiveProfileBlock(profile)}`,
         retrievedFacts.length > 0
           ? `FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
@@ -230,7 +230,8 @@ ${
         TRUTHFULNESS_CORE_DIRECTIVE,
         stageDirective,
         `RESPONSE FORMAT:
-- Output ONLY the spoken response suggestion (no preambles, no quotes, no labels).
+- Output ONLY the spoken response the user can say aloud right now (first-person "I"/"we", no preambles, no quotes, no meta phrases like "verified impact" or "design choices" unless asked).
+- Answer the exact question asked: if they ask about you ("tell me about yourself"), introduce your role, background, and relevant work from PROFILE CORE directly.
 - Language: ${responseLanguage || profile.preferred_language || "English"}.
 - Style: ${responseStyle || profile.speaking_style}. ${REWRITE_DIRECTIVES[rewriteMode]}
 - Preferences: ${buildCommunicationStyleRules(profile)}`,
@@ -247,7 +248,7 @@ ${
           isPartial
             ? "UPDATED IN-PROGRESS SPEECH:"
             : "COMPLETED QUESTION / STATEMENT:"
-        }\n${speakerLabel}: "${utterance.trim()}"\n\nProvide the refined spoken English response now:`;
+        }\n${speakerLabel}: "${utterance.trim()}"\n\nProvide the direct spoken reply now:`;
 
   const adapter = getAIAdapter(credential.provider);
   const encoder = new TextEncoder();

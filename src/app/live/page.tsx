@@ -41,6 +41,7 @@ import {
 } from "@/lib/audio/capture";
 import { createInitialSessionMemory } from "@/lib/live/memory";
 import {
+  detectQuestionCategory,
   selectProfessionalStarter,
   type QuestionCategory,
 } from "@/lib/live/filler-phrases";
@@ -198,6 +199,7 @@ export default function LiveRoomPage() {
   const lastSttLatencyRef = useRef<number | undefined>(undefined);
   const lastTranscriptDeliveryRef = useRef<number | undefined>(undefined);
   const stageADraftedRef = useRef(false);
+  const stageAInputRef = useRef("");
   const preliminaryDraftRef = useRef("");
   const starterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -209,6 +211,7 @@ export default function LiveRoomPage() {
     finalizedAtMs: number;
   } | null>(null);
   const starterChosenForTurnRef = useRef(false);
+  const starterCategoryRef = useRef<QuestionCategory | null>(null);
   const recentStartersRef = useRef<string[]>([]);
   const speechOnsetAtRef = useRef<number | null>(null);
   const meaningfulPhraseAtRef = useRef<number | null>(null);
@@ -386,12 +389,19 @@ export default function LiveRoomPage() {
       activeDraftInputRef.current = utterance.trim();
       lastDraftInputRef.current = utterance.trim();
       const isInstantStage = opts.stage === "instant_draft";
-      const lockedOpening =
+      if (isInstantStage) {
+        stageAInputRef.current = utterance.trim();
+      }
+      const canSafelyAppendToStageA =
         !isInstantStage &&
         (opts.rewriteMode ?? "default") === "default" &&
-        preliminaryDraftRef.current.trim()
-          ? preliminaryDraftRef.current.trim()
-          : "";
+        preliminaryDraftRef.current.trim().split(/\s+/).length >= 6 &&
+        !hasMaterialTopicShift(stageAInputRef.current, utterance) &&
+        detectQuestionCategory(stageAInputRef.current) ===
+          detectQuestionCategory(utterance);
+      const lockedOpening = canSafelyAppendToStageA
+        ? preliminaryDraftRef.current.trim()
+        : "";
       setAiPhase(isInstantStage ? "drafting_preview" : "refining_final");
 
       let replacedOnFirstToken = false;
@@ -414,6 +424,7 @@ export default function LiveRoomPage() {
           });
           if (picked) {
             starterChosenForTurnRef.current = true;
+            starterCategoryRef.current = picked.category;
             recentStartersRef.current = [
               ...recentStartersRef.current.slice(-5),
               picked.phrase,
@@ -501,7 +512,7 @@ export default function LiveRoomPage() {
                 if (payload.text) {
                   if (!replacedOnFirstToken) {
                     replacedOnFirstToken = true;
-                    // If AI responded before the 120ms filler threshold, skip showing filler
+                    // If AI responded before the 90ms filler threshold, skip showing filler
                     if (starterTimerRef.current) {
                       clearTimeout(starterTimerRef.current);
                       starterTimerRef.current = null;
@@ -520,6 +531,9 @@ export default function LiveRoomPage() {
                     streamedContinuation += payload.text;
                     setAiResponse(streamedContinuation);
                   }
+                  if (!isInstantStage || streamedContinuation.length >= 40) {
+                    setStarterPhrase(null);
+                  }
                 }
               } else if (event === "done") {
                 const payload = data as {
@@ -536,6 +550,9 @@ export default function LiveRoomPage() {
                   } else {
                     preliminaryDraftRef.current = "";
                   }
+                }
+                if (!isInstantStage) {
+                  setStarterPhrase(null);
                 }
                 setAiPhase(isInstantStage ? "preview_ready" : "finalized");
 
@@ -708,7 +725,10 @@ export default function LiveRoomPage() {
         setDetectedTopic(decision.detectedTopic);
 
         // Instant opening starter (< 50 ms) as soon as a clear question category is detected
-        if (!starterChosenForTurnRef.current) {
+        if (
+          !starterChosenForTurnRef.current ||
+          starterCategoryRef.current === "neutral"
+        ) {
           const activeProfile = profilesRef.current.find(
             (p) => p.id === selectedProfileId
           );
@@ -718,8 +738,12 @@ export default function LiveRoomPage() {
             formality: activeProfile?.formality_level,
             complexity: activeProfile?.english_complexity,
           });
-          if (instantStarter) {
+          if (
+            instantStarter &&
+            (!starterChosenForTurnRef.current || instantStarter.category !== "neutral")
+          ) {
             starterChosenForTurnRef.current = true;
+            starterCategoryRef.current = instantStarter.category;
             recentStartersRef.current = [
               ...recentStartersRef.current.slice(-5),
               instantStarter.phrase,
@@ -843,7 +867,10 @@ export default function LiveRoomPage() {
         // If no instant preview has started yet for this turn, start Stage A immediately
         // while holding Stage B finalization briefly for potential 1s continuation pauses.
         // Instant opening starter (< 50 ms) as soon as a clear question category is detected
-        if (!starterChosenForTurnRef.current) {
+        if (
+          !starterChosenForTurnRef.current ||
+          starterCategoryRef.current === "neutral"
+        ) {
           const activeProfile = profilesRef.current.find(
             (p) => p.id === selectedProfileId
           );
@@ -853,8 +880,12 @@ export default function LiveRoomPage() {
             formality: activeProfile?.formality_level,
             complexity: activeProfile?.english_complexity,
           });
-          if (instantStarter) {
+          if (
+            instantStarter &&
+            (!starterChosenForTurnRef.current || instantStarter.category !== "neutral")
+          ) {
             starterChosenForTurnRef.current = true;
+            starterCategoryRef.current = instantStarter.category;
             recentStartersRef.current = [
               ...recentStartersRef.current.slice(-5),
               instantStarter.phrase,
@@ -881,6 +912,7 @@ export default function LiveRoomPage() {
             finalizeTimerRef.current = null;
             stageADraftedRef.current = false;
             starterChosenForTurnRef.current = false;
+            starterCategoryRef.current = null;
             speechOnsetAtRef.current = null;
             completedQuestionAtRef.current = performance.now();
 
@@ -946,8 +978,10 @@ export default function LiveRoomPage() {
     lastDraftInputRef.current = "";
     activeDraftInputRef.current = "";
     stageADraftedRef.current = false;
+    stageAInputRef.current = "";
     preliminaryDraftRef.current = "";
     starterChosenForTurnRef.current = false;
+    starterCategoryRef.current = null;
     recentStartersRef.current = [];
     if (starterTimerRef.current) {
       clearTimeout(starterTimerRef.current);
