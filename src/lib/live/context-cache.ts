@@ -312,45 +312,76 @@ export async function retrieveFastLiveKnowledge(
 
   if (snapshot.length === 0) return [];
 
-  const queryTokens = extractSearchTokens(queryText);
+  const lowerQuery = queryText.toLowerCase();
+  const isIntroQuery =
+    /\b(yourself|about you|introduce|who are you|background|bio)\b/.test(
+      lowerQuery
+    );
+  const expandedQuery = isIntroQuery
+    ? `${queryText} intro introduction bio summary about profile role experience skills resume background`
+    : queryText;
 
-  const scored = snapshot.map((entry) => {
-    let overlap = 0;
-    for (const q of queryTokens) {
-      if (entry.tokens.has(q)) overlap++;
-    }
-    const baseScore =
-      queryTokens.size > 0 ? overlap / Math.sqrt(queryTokens.size) : 0.1;
-    // Slight preference for confirmed facts & approved templates when scores tie
-    const verificationBoost =
-      entry.classification === "confirmed_fact" ||
-      entry.classification === "approved_template"
-        ? 0.08
-        : 0;
-    return {
-      source_id: entry.source_id,
-      source_kind: entry.source_kind,
-      title: entry.title,
-      classification: entry.classification,
-      content: entry.content,
-      score: baseScore + verificationBoost,
-    };
-  });
+  const queryTokens = extractSearchTokens(expandedQuery);
+
+  const scored = snapshot
+    .map((entry) => {
+      let overlap = 0;
+      const lowerTitle = entry.title.toLowerCase();
+      for (const q of queryTokens) {
+        if (entry.tokens.has(q)) {
+          overlap += lowerTitle.includes(q) ? 1.5 : 1;
+        }
+      }
+      const baseScore =
+        queryTokens.size > 0 ? overlap / Math.sqrt(queryTokens.size) : 0.1;
+      const verificationBoost =
+        entry.classification === "confirmed_fact" ||
+        entry.classification === "approved_template"
+          ? 0.08
+          : 0;
+      return {
+        source_id: entry.source_id,
+        source_kind: entry.source_kind,
+        title: entry.title,
+        classification: entry.classification,
+        content: entry.content,
+        overlap,
+        score: baseScore + verificationBoost,
+      };
+    })
+    .filter((entry) => {
+      // Never inject unrelated 0-overlap document chunks that hijack personal/general questions
+      if (queryTokens.size > 0 && entry.source_kind === "document_chunk" && entry.overlap === 0) {
+        return false;
+      }
+      return entry.overlap > 0 || queryTokens.size === 0 || entry.source_kind === "item";
+    });
 
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
+  return scored.slice(0, limit).map((entry) => ({
+    source_id: entry.source_id,
+    source_kind: entry.source_kind,
+    title: entry.title,
+    classification: entry.classification,
+    content: entry.content,
+    score: entry.score,
+  }));
 }
 
 /**
- * Compact profile summary for low-latency live requests (~60-75% fewer prompt tokens
- * than sending all 20 profile textareas unconditionally).
+ * Compact profile summary for low-latency live requests (~60% fewer prompt tokens
+ * than sending all 20 profile textareas unconditionally, while preserving core bio & offering context).
  */
 export function buildCompactLiveProfileBlock(profile: AIProfile): string {
   const essential: Array<[string, string]> = [
+    ["Profile", profile.name],
     ["Role", [profile.user_role, profile.organization_name].filter(Boolean).join(" at ")],
     ["Objective", profile.conversation_objective],
     ["Intro", profile.user_introduction],
-    ["Key Offering", profile.products_services || profile.organization_details],
+    ["Summary", profile.description],
+    ["Organization", profile.organization_details],
+    ["Offering", profile.products_services],
+    ["Projects / Experience", [profile.current_projects, profile.previous_activities || profile.events_achievements].filter(Boolean).join(" | ")],
     ["Important Points", profile.important_points],
     ["Negotiation / Budget", profile.budget_partnership_details || profile.negotiation_requirements],
     ["Custom Rules", profile.custom_instructions],
@@ -358,6 +389,6 @@ export function buildCompactLiveProfileBlock(profile: AIProfile): string {
 
   return essential
     .filter(([, val]) => Boolean(val && val.trim()))
-    .map(([k, v]) => `- ${k}: ${v.trim().slice(0, 450)}`)
+    .map(([k, v]) => `- ${k}: ${v.trim().slice(0, 320)}`)
     .join("\n");
 }
