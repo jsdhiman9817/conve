@@ -12,7 +12,6 @@ import {
   Plus,
   RefreshCw,
   Send,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import {
@@ -311,6 +310,7 @@ export default function PrepChatPage() {
               value={selectedProfileId}
               onChange={(e) => setSelectedProfileId(e.target.value)}
               className="input-field w-56"
+              aria-label="Select profile"
             >
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -324,8 +324,8 @@ export default function PrepChatPage() {
               onClick={createNewConversation}
               className="btn-primary"
             >
-              <Plus className="h-4 w-4" />
-              New Chat
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              New chat
             </button>
           </div>
         }
@@ -336,11 +336,11 @@ export default function PrepChatPage() {
       {!selectedProfileId && !loading ? (
         <EmptyState
           icon={MessageSquare}
-          title="No AI profile available"
-          description="Create an AI profile first so the preparation assistant knows your organization, goals, and documents."
+          title="No profile available"
+          description="Create a profile first so the preparation assistant knows your organization, goals, and documents."
           action={
             <Link href="/profiles?new=1" className="btn-primary">
-              Create Profile
+              Create profile
             </Link>
           }
         />
@@ -351,8 +351,8 @@ export default function PrepChatPage() {
           {/* Conversation History Sidebar */}
           <div className="card flex max-h-60 flex-col p-3 lg:col-span-1 lg:h-[calc(100dvh-12.5rem)] lg:max-h-none min-h-0">
             <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Chat History
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                Chat history
               </span>
               {activeConvId && (
                 <button
@@ -361,7 +361,7 @@ export default function PrepChatPage() {
                   className="btn-ghost px-1.5 py-1 text-[11px]"
                   title="Clear current conversation"
                 >
-                  <Eraser className="h-3.5 w-3.5" />
+                  <Eraser className="h-3.5 w-3.5" strokeWidth={1.5} />
                   Clear
                 </button>
               )}
@@ -378,8 +378,8 @@ export default function PrepChatPage() {
                     key={conv.id}
                     className={`group flex items-center justify-between gap-1 rounded-lg px-2.5 py-2 text-xs transition-colors ${
                       conv.id === activeConvId
-                        ? "bg-accent-muted text-accent"
-                        : "text-[var(--text-secondary)] hover:bg-surface-2"
+                        ? "bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                        : "text-[var(--text-secondary)] hover:bg-surface-3"
                     }`}
                   >
                     <button
@@ -388,7 +388,7 @@ export default function PrepChatPage() {
                       className="min-w-0 flex-1 text-left"
                     >
                       <p className="truncate font-medium">{conv.title}</p>
-                      <p className="text-[10px] opacity-70">
+                      <p className="tabular-nums text-[11px] opacity-75">
                         {formatRelativeDate(conv.updated_at)}
                       </p>
                     </button>
@@ -399,15 +399,15 @@ export default function PrepChatPage() {
                         className="p-1 hover:text-[var(--text-primary)]"
                         aria-label="Rename chat"
                       >
-                        <Edit3 className="h-3 w-3" />
+                        <Edit3 className="h-3 w-3" strokeWidth={1.5} />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteConversation(conv.id)}
-                        className="p-1 text-rose-400 hover:text-rose-300"
+                        className="rounded p-1 text-[var(--negative)] hover:bg-[var(--negative-muted)]"
                         aria-label="Delete chat"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3 w-3" strokeWidth={1.5} />
                       </button>
                     </div>
                   </div>
@@ -421,8 +421,8 @@ export default function PrepChatPage() {
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
               {messages.length === 0 && !streamingText && (
                 <div className="space-y-4 py-4">
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <Sparkles className="h-4 w-4 text-accent" />
+                  <div className="flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+                    <MessageSquare className="h-4 w-4 text-[var(--accent-text)]" strokeWidth={1.5} />
                     <span>Ask anything about this profile</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -431,7 +431,7 @@ export default function PrepChatPage() {
                         key={q}
                         type="button"
                         onClick={() => sendMessage(q, "chat")}
-                        className="rounded-xl border border-border-subtle bg-surface-2 px-3.5 py-2.5 text-left text-xs text-[var(--text-secondary)] hover:border-accent hover:text-[var(--text-primary)] transition-colors"
+                        className="rounded-lg border border-border-subtle bg-surface-3 px-3.5 py-2.5 text-left text-xs text-[var(--text-secondary)] hover:border-border-strong hover:text-[var(--text-primary)] transition-colors"
                       >
                         {q}
                       </button>
@@ -448,10 +448,10 @@ export default function PrepChatPage() {
                   }`}
                 >
                   <div
-                    className={`max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed sm:max-w-[82%] ${
+                    className={`max-w-[92%] rounded-xl px-4 py-3 text-sm leading-relaxed sm:max-w-[82%] ${
                       msg.role === "user"
-                        ? "bg-accent text-white"
-                        : "border border-border-subtle bg-surface-2 text-[var(--text-primary)]"
+                        ? "border border-[var(--accent)]/40 bg-[var(--accent-muted)] text-[var(--text-primary)]"
+                        : "border border-border-subtle bg-surface-3 text-[var(--text-primary)]"
                     }`}
                   >
                     <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -463,7 +463,7 @@ export default function PrepChatPage() {
                           return (
                             <span
                               key={`${src.source_id}-${idx}`}
-                              className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                              className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                 meta?.badgeClass || "border-border-subtle text-[var(--text-muted)]"
                               }`}
                             >
@@ -483,9 +483,9 @@ export default function PrepChatPage() {
                         className="btn-ghost px-2 py-1 text-[11px]"
                       >
                         {copiedId === msg.id ? (
-                          <Check className="h-3 w-3 text-emerald-400" />
+                          <Check className="h-3 w-3 text-[var(--positive)]" strokeWidth={1.5} />
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-3 w-3" strokeWidth={1.5} />
                         )}
                         Copy
                       </button>
@@ -497,7 +497,7 @@ export default function PrepChatPage() {
                         }
                         className="btn-ghost px-2 py-1 text-[11px]"
                       >
-                        <RefreshCw className="h-3 w-3" />
+                        <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
                         Regenerate
                       </button>
                       <button
@@ -514,7 +514,7 @@ export default function PrepChatPage() {
                         onClick={() => sendMessage(msg.content, "professional")}
                         className="btn-ghost px-2 py-1 text-[11px]"
                       >
-                        More Professional
+                        More professional
                       </button>
                       <button
                         type="button"
@@ -530,7 +530,7 @@ export default function PrepChatPage() {
                         onClick={() => sendMessage(msg.content, "explain_further")}
                         className="btn-ghost px-2 py-1 text-[11px]"
                       >
-                        Explain Further
+                        Explain further
                       </button>
                     </div>
                   )}
@@ -539,12 +539,12 @@ export default function PrepChatPage() {
 
               {streaming && (
                 <div className="flex flex-col items-start">
-                  <div className="max-w-[92%] rounded-2xl border border-border-subtle bg-surface-2 px-4 py-3 text-sm leading-relaxed sm:max-w-[82%]">
+                  <div className="max-w-[92%] rounded-xl border border-border-subtle bg-surface-3 px-4 py-3 text-sm leading-relaxed sm:max-w-[82%]">
                     {streamingText ? (
                       <p className="whitespace-pre-wrap">{streamingText}</p>
                     ) : (
                       <span className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" strokeWidth={1.5} />
                         Retrieving profile facts and drafting...
                       </span>
                     )}
@@ -553,7 +553,7 @@ export default function PrepChatPage() {
                         {streamingSources.slice(0, 4).map((src, idx) => (
                           <span
                             key={`${src.source_id}-${idx}`}
-                            className="rounded-full border border-border-subtle px-2 py-0.5 text-[10px] text-[var(--text-muted)]"
+                            className="rounded-md border border-border-subtle bg-surface-2 px-2 py-0.5 text-[11px] text-[var(--text-muted)]"
                           >
                             {src.title}
                           </span>
@@ -572,7 +572,7 @@ export default function PrepChatPage() {
                 e.preventDefault();
                 void sendMessage(input, "chat");
               }}
-              className="flex items-end gap-2 border-t border-border-subtle bg-surface-1 p-3"
+              className="flex items-end gap-2 border-t border-border-subtle bg-surface-2 p-3"
             >
               <textarea
                 rows={1}
@@ -584,18 +584,20 @@ export default function PrepChatPage() {
                     void sendMessage(input, "chat");
                   }
                 }}
-                placeholder="Ask a preparation question about this profile..."
+                placeholder="Ask a question"
+                aria-label="Preparation question"
                 className="input-field max-h-32 min-h-[40px] resize-none py-2.5"
               />
               <button
                 type="submit"
                 disabled={streaming || !input.trim()}
                 className="btn-primary h-10 shrink-0 px-4"
+                aria-label="Send question"
               >
                 {streaming ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                 ) : (
-                  <Send className="h-4 w-4" />
+                  <Send className="h-4 w-4" strokeWidth={1.5} />
                 )}
               </button>
             </form>

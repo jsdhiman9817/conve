@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, KeyRound, Loader2, Radio } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2 } from "lucide-react";
 import { ErrorBanner } from "@/components/ui/StateViews";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -87,15 +87,29 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-surface-0 px-4 py-12">
+    <div className="flex min-h-screen items-center justify-center bg-surface-1 px-4 py-12">
       <div className="card w-full max-w-md p-6 sm:p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-white">
-            <Radio className="h-5 w-5" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface-3 text-[var(--accent-text)]">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+              <circle cx="8" cy="12" r="2.25" fill="currentColor" />
+              <path
+                d="M12.5 8.5a5 5 0 0 1 0 7"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+              <path
+                d="M16 5.75a8.75 8.75 0 0 1 0 12.5"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-              Set a New Password
+            <h1 className="text-lg font-medium tracking-tight text-[var(--text-primary)]">
+              Set a new password
             </h1>
             <p className="text-xs text-[var(--text-secondary)]">
               Choose a strong password for your account
@@ -106,34 +120,38 @@ export default function ResetPasswordPage() {
         {error && <ErrorBanner className="mb-4" message={error} />}
 
         {done ? (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          <div className="flex items-start gap-3 rounded-lg border border-[var(--positive)]/30 bg-[var(--positive-muted)] p-4 text-xs text-[var(--positive)]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.5} />
             <div>
-              <p className="font-semibold">Password updated</p>
+              <p className="font-medium">Password updated</p>
               <p className="mt-1 text-[var(--text-secondary)]">
-                Redirecting you to your dashboard...
+                Redirecting you to your workspace...
               </p>
             </div>
           </div>
         ) : checking ? (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-[var(--text-secondary)]">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-text)]" strokeWidth={1.5} />
             Verifying recovery link...
           </div>
         ) : !sessionReady ? (
           <div className="space-y-4">
             <ErrorBanner message="This password reset link is missing or has expired. Request a new reset email." />
             <Link href="/forgot-password" className="btn-primary w-full">
-              Request New Reset Link
+              Request new reset link
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                New Password (min 8 chars)
+              <label
+                htmlFor="reset-password"
+                className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                New password (min 8 chars)
               </label>
               <input
+                id="reset-password"
                 type="password"
                 required
                 minLength={8}
@@ -146,10 +164,14 @@ export default function ResetPasswordPage() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]">
-                Confirm New Password
+              <label
+                htmlFor="reset-confirm-password"
+                className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Confirm new password
               </label>
               <input
+                id="reset-confirm-password"
                 type="password"
                 required
                 minLength={8}
@@ -163,11 +185,11 @@ export default function ResetPasswordPage() {
 
             <button type="submit" disabled={saving} className="btn-primary w-full">
               {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
               ) : (
-                <KeyRound className="h-4 w-4" />
+                <KeyRound className="h-4 w-4" strokeWidth={1.5} />
               )}
-              Update Password
+              Update password
             </button>
           </form>
         )}

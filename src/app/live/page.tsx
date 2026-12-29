@@ -20,7 +20,6 @@ import {
   Radio,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Square,
   Volume2,
   VolumeX,
@@ -95,18 +94,18 @@ const TranscriptTurnsList = memo(function TranscriptTurnsList({
       {turns.map((turn) => (
         <div
           key={turn.id}
-          className="group rounded-xl border border-border-subtle bg-surface-2 p-3 transition-colors hover:border-border-strong"
+          className="group rounded-lg border border-border-subtle bg-surface-3 p-3 transition-colors duration-150 hover:border-border-strong"
         >
-          <div className="mb-1 flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-accent">{turn.speaker}</span>
+          <div className="mb-1 flex items-center justify-between text-xs">
+            <span className="font-medium text-[var(--accent-text)]">{turn.speaker}</span>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[var(--text-muted)]">
+              <span className="font-mono tabular-nums text-[var(--text-muted)]">
                 {formatDurationMs(turn.startedMs)}
               </span>
               <button
                 type="button"
                 onClick={() => onDraftReply(turn)}
-                className="text-[10px] text-accent opacity-0 group-hover:opacity-100 hover:underline"
+                className="text-xs text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--text-primary)] hover:underline transition-opacity duration-150"
               >
                 Draft reply
               </button>
@@ -1265,63 +1264,63 @@ export default function LiveRoomPage() {
     <div className="space-y-4">
       <PageHeader
         title="Live Conversation Room"
-        description="Real-time speech transcription and truthful, profile-grounded English response drafting."
+        description="Real-time speech transcription and profile-grounded spoken phrasing."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setLowBandwidthMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150 ${
                 lowBandwidthMode
-                  ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  ? "border-[var(--warning-border)] bg-[var(--warning-muted)] text-[var(--warning)]"
                   : "border-border-subtle bg-surface-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
-              title="Silence-gate audio uploads and skip partial Stage A requests to save bandwidth"
+              title="Silence-gate audio uploads and skip partial preview requests to save bandwidth"
             >
-              <Gauge className="h-3.5 w-3.5" />
-              {lowBandwidthMode ? "Low-Bandwidth: ON" : "Low-Bandwidth"}
+              <Gauge className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {lowBandwidthMode ? "Low bandwidth: On" : "Low bandwidth"}
             </button>
 
             <button
               type="button"
               onClick={() => setCompactMode((v) => !v)}
-              className="btn-secondary px-2.5 py-1 text-xs"
+              className="btn-secondary h-8 px-2.5 text-xs"
             >
-              <Minimize2 className="h-3.5 w-3.5" />
-              {compactMode ? "Full View" : "Compact View"}
+              <Minimize2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {compactMode ? "Full view" : "Compact view"}
             </button>
 
             {pipSupported && (
               <button
                 type="button"
                 onClick={() => void toggleFloatingOverlay()}
-                className="btn-secondary px-2.5 py-1 text-xs"
+                className="btn-secondary h-8 px-2.5 text-xs"
                 title="Open always-on-top mini overlay over Google Meet or Chrome"
               >
-                <PictureInPicture2 className="h-3.5 w-3.5 text-accent" />
-                {pipContainer ? "Close Overlay" : "Float Over Meet"}
+                <PictureInPicture2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
+                {pipContainer ? "Close overlay" : "Float overlay"}
               </button>
             )}
 
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs ${
                 isOnline
-                  ? "bg-emerald-500/15 text-emerald-400"
-                  : "bg-rose-500/15 text-rose-400"
+                  ? "border-border-subtle bg-surface-2 text-[var(--text-secondary)]"
+                  : "border-[var(--negative-border)] bg-[var(--negative-muted)] text-[var(--negative)]"
               }`}
             >
               {isOnline ? (
-                <Wifi className="h-3.5 w-3.5" />
+                <Wifi className="h-3.5 w-3.5 text-[var(--positive)]" strokeWidth={1.5} />
               ) : (
-                <WifiOff className="h-3.5 w-3.5" />
+                <WifiOff className="h-3.5 w-3.5" strokeWidth={1.5} />
               )}
               {isOnline ? "Online" : "Offline"}
             </span>
 
             {sessionActive && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-3 py-1 font-mono text-xs font-medium text-rose-300">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
-                LISTENING · {formatDurationMs(elapsedMs)}
+              <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-border-strong bg-surface-2 px-3 font-mono text-xs tabular-nums text-[var(--text-primary)]">
+                <span className="status-dot bg-[var(--accent)]" aria-hidden="true" />
+                Listening · {formatDurationMs(elapsedMs)}
               </span>
             )}
           </div>
@@ -1330,22 +1329,23 @@ export default function LiveRoomPage() {
 
       {settings?.show_consent_notice !== false && (
         <div className="card-muted flex items-start gap-2.5 px-4 py-2.5 text-xs text-[var(--text-secondary)]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
           <span>
-            <strong>Participant Transparency:</strong> Audio is processed in real time by{" "}
-            <strong>{currentSttCatalog?.name}</strong> and never stored as raw audio.
-            Ensure meeting participants are informed before starting live transcription.
+            <strong className="font-medium text-[var(--text-primary)]">Participant transparency:</strong>{" "}
+            Audio is processed in real time by{" "}
+            <strong className="font-medium text-[var(--text-primary)]">{currentSttCatalog?.name}</strong>{" "}
+            and never stored as raw audio. Ensure participants are informed before starting transcription.
           </span>
         </div>
       )}
 
       {!hasAiConfig && (
-        <div className="card-muted flex flex-wrap items-center justify-between gap-2 border-amber-500/30 px-4 py-2.5 text-xs text-amber-300">
+        <div className="card-muted flex flex-wrap items-center justify-between gap-2 border-[var(--warning-border)] px-4 py-2.5 text-xs text-[var(--warning)]">
           <span>
             No AI API key saved in API Settings yet (unless configured in server env).
           </span>
-          <Link href="/settings/api" className="text-accent underline">
-            Configure API Keys
+          <Link href="/settings/api" className="font-medium underline">
+            Configure API keys
           </Link>
         </div>
       )}
@@ -1407,659 +1407,714 @@ export default function LiveRoomPage() {
         />
       ) : (
         <>
-
-      {/* Mobile Primary Mic Control & Tab Switcher */}
-      <div className="flex flex-col gap-3 lg:hidden">
-        <div className="card flex items-center justify-between gap-3 p-3">
-          {!sessionActive ? (
-            <button
-              type="button"
-              disabled={!selectedProfileId}
-              onClick={startLiveSession}
-              className="btn-primary flex-1 py-3 text-sm"
-            >
-              <Radio className="h-4 w-4" />
-              Start Live Session
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setPaused((p) => !p)}
-                className="btn-secondary flex-1 py-3"
-              >
-                {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                {paused ? "Resume" : "Pause"}
-              </button>
-              <button
-                type="button"
-                onClick={() => void stopLiveSession(true)}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-3 text-sm font-medium text-white hover:bg-rose-500"
-              >
-                <Square className="h-4 w-4" />
-                Stop
-              </button>
-            </>
-          )}
-        </div>
-
-        <div className="grid grid-cols-4 gap-1 rounded-xl border border-border-subtle bg-surface-1 p-1 text-xs">
-          {(
-            [
-              ["split", "Live Split"],
-              ["transcript", "Transcript"],
-              ["response", "AI Reply"],
-              ["memory", "Setup"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setMobileTab(id)}
-              className={`rounded-lg py-2 font-medium transition-colors ${
-                mobileTab === id
-                  ? "bg-accent text-white"
-                  : "text-[var(--text-secondary)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Desktop 3-Panel / Mobile Adaptive Layout */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* LEFT PANEL: Session Setup, Mic Level & Conversation Memory */}
-        <div
-          className={`space-y-4 lg:col-span-3 ${
-            mobileTab === "memory" ? "block" : "hidden lg:block"
-          }`}
-        >
-          <div className="card p-4 space-y-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Session Configuration
-            </h2>
-
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                AI Profile
-              </label>
-              <select
-                disabled={sessionActive}
-                value={selectedProfileId}
-                onChange={(e) => setSelectedProfileId(e.target.value)}
-                className="input-field text-xs"
-              >
-                {profiles.length === 0 && <option value="">No profiles</option>}
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                Speech Recognition
-              </label>
-              <select
-                disabled={sessionActive}
-                value={sttProvider}
-                onChange={(e) => setSttProvider(e.target.value as STTProviderId)}
-                className="input-field text-xs"
-              >
-                {STT_PROVIDER_CATALOG.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Input Lang
-                </label>
-                <select
-                  disabled={sessionActive}
-                  value={inputLanguage}
-                  onChange={(e) => setInputLanguage(e.target.value)}
-                  className="input-field text-xs"
-                >
-                  {(currentSttCatalog?.supportedLanguages ?? []).map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Response Lang
-                </label>
-                <select
-                  value={responseLanguage}
-                  onChange={(e) => setResponseLanguage(e.target.value)}
-                  className="input-field text-xs"
-                >
-                  <option value="English">English</option>
-                  <option value="Simple English">Simple English</option>
-                  <option value="English (Indian Context)">English (India)</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                Response Style
-              </label>
-              <select
-                value={responseStyle}
-                onChange={(e) => setResponseStyle(e.target.value)}
-                className="input-field text-xs"
-              >
-                <option value="natural_spoken">Natural Spoken</option>
-                <option value="concise">Crisp &amp; Brief</option>
-                <option value="executive">Executive</option>
-                <option value="simple_english">Simple English</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  AI Provider
-                </label>
-                <select
-                  value={aiProvider}
-                  onChange={(e) => {
-                    const next = e.target.value as AIProviderId;
-                    setAiProvider(next);
-                    const savedCfg = apiConfigs.find(
-                      (c) => c.category === "ai" && c.provider === next
-                    );
-                    const cat = AI_PROVIDER_CATALOG.find((p) => p.id === next);
-                    setAiModel(
-                      savedCfg?.default_model || cat?.defaultModel || "gpt-4o-mini"
-                    );
-                  }}
-                  className="input-field text-xs"
-                >
-                  {AI_PROVIDER_CATALOG.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Model
-                </label>
-                <select
-                  value={aiModel}
-                  onChange={(e) => setAiModel(e.target.value)}
-                  className="input-field text-xs"
-                >
-                  {aiModel &&
-                    !(currentProviderCatalog?.models ?? []).some(
-                      (m) => m.id === aiModel
-                    ) && (
-                      <option value={aiModel}>{aiModel} (Saved)</option>
-                    )}
-                  {(currentProviderCatalog?.models ?? []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                Audio Source
-              </label>
-              <select
-                disabled={sessionActive}
-                value={audioSource}
-                onChange={(e) => setAudioSource(e.target.value as AudioSourceType)}
-                className="input-field text-xs"
-              >
-                <option value="microphone">Microphone (In-Person / Calls)</option>
-                <option value="display_audio">Tab / Meeting Audio (Desktop)</option>
-              </select>
-            </div>
-
-            {audioSource === "microphone" && devices.length > 0 && (
-              <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Microphone Device
-                </label>
-                <select
-                  disabled={sessionActive}
-                  value={selectedDeviceId}
-                  onChange={(e) => setSelectedDeviceId(e.target.value)}
-                  className="input-field text-xs"
-                >
-                  {devices.map((d) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Audio Level Meter */}
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                <span>Audio Input Level</span>
-                <span>
-                  {micPermission === "granted"
-                    ? "Mic Ready"
-                    : micPermission === "denied"
-                      ? "Permission Denied"
-                      : "Untested"}
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-surface-3">
-                <div
-                  ref={audioBarRef}
-                  className="h-full rounded-full bg-accent transition-all duration-75"
-                  style={{ width: "0%" }}
-                />
-              </div>
-            </div>
-
-            {/* Desktop Session Start / Stop Buttons */}
-            <div className="hidden lg:flex flex-col gap-2 pt-2">
+          {/* Mobile Primary Mic Control & Tab Switcher */}
+          <div className="flex flex-col gap-3 lg:hidden">
+            <div className="card flex items-center justify-between gap-3 p-3">
               {!sessionActive ? (
+                <button
+                  type="button"
+                  disabled={!selectedProfileId}
+                  onClick={startLiveSession}
+                  className="btn-primary flex-1 py-3 text-sm"
+                >
+                  <Radio className="h-4 w-4" strokeWidth={1.5} />
+                  Start live session
+                </button>
+              ) : (
                 <>
                   <button
                     type="button"
-                    disabled={!selectedProfileId}
-                    onClick={startLiveSession}
-                    className="btn-primary w-full py-2.5"
-                  >
-                    <Radio className="h-4 w-4" />
-                    Start Live Session
-                  </button>
-                  <button
-                    type="button"
-                    onClick={testMicrophonePermission}
-                    className="btn-secondary w-full py-2 text-xs"
-                  >
-                    <Mic className="h-3.5 w-3.5" />
-                    Check Microphone
-                  </button>
-                </>
-              ) : (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
                     onClick={() => setPaused((p) => !p)}
-                    className="btn-secondary flex-1"
+                    className="btn-secondary flex-1 py-3"
                   >
-                    {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                    {paused ? (
+                      <Play className="h-4 w-4" strokeWidth={1.5} />
+                    ) : (
+                      <Pause className="h-4 w-4" strokeWidth={1.5} />
+                    )}
                     {paused ? "Resume" : "Pause"}
                   </button>
                   <button
                     type="button"
                     onClick={() => void stopLiveSession(true)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-500"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--negative-border)] bg-[var(--negative-muted)] px-4 py-3 text-sm font-medium text-[var(--negative)] hover:bg-surface-3 transition-colors duration-150"
                   >
-                    <Square className="h-4 w-4" />
+                    <Square className="h-4 w-4" strokeWidth={1.5} />
                     Stop
                   </button>
-                </div>
+                </>
               )}
+            </div>
+
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-border-subtle bg-surface-0 p-1 text-xs">
+              {(
+                [
+                  ["split", "Split"],
+                  ["transcript", "Transcript"],
+                  ["response", "Reply"],
+                  ["memory", "Setup"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMobileTab(id)}
+                  className={`rounded-lg py-2 font-medium transition-colors duration-150 ${
+                    mobileTab === id
+                      ? "bg-surface-3 text-[var(--text-primary)]"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Rolling Conversation Memory & Live Performance Dashboard */}
-          <div className="card p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Performance Dashboard
-              </h2>
-              <span
-                className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
-                  wsStatus === "connected"
-                    ? "bg-emerald-500/15 text-emerald-400"
-                    : wsStatus === "reconnecting" || wsStatus === "connecting"
-                      ? "bg-amber-500/15 text-amber-300"
-                      : "bg-surface-2 text-[var(--text-muted)]"
-                }`}
-              >
-                {wsStatus}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-center">
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">Speech → Transcript</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.speechToTranscriptMs !== undefined
-                    ? `${latency.speechToTranscriptMs}ms`
-                    : latency.sttDelayMs !== undefined
-                      ? `${latency.sttDelayMs}ms`
-                      : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">Phrase → First Draft</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.phraseToFirstDraftMs !== undefined
-                    ? `${latency.phraseToFirstDraftMs}ms`
-                    : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">AI First Token</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.aiTtftMs !== undefined ? `${latency.aiTtftMs}ms` : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">Question → Finalized</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.questionToFinalizedMs !== undefined
-                    ? `${latency.questionToFinalizedMs}ms`
-                    : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">Total Latency</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.endToEndMs !== undefined ? `${latency.endToEndMs}ms` : "—"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-2 p-2">
-                <p className="text-[10px] text-[var(--text-muted)]">Failures / Retries</p>
-                <p className="font-mono text-xs font-semibold">
-                  {latency.apiFailures ?? 0} / {latency.retryCount ?? 0}
-                </p>
-              </div>
-            </div>
-
-            {latency.contextRetrievalMs !== undefined && (
-              <p className="text-[11px] text-[var(--text-muted)]">
-                Context retrieval:{" "}
-                <span className="font-mono text-[var(--text-secondary)]">
-                  {latency.contextRetrievalMs}ms
-                </span>
-              </p>
-            )}
-
-            <div className="space-y-1.5 text-xs">
-              <p className="text-[var(--text-muted)]">
-                Turns tracked:{" "}
-                <span className="font-medium text-[var(--text-primary)]">
-                  {memoryState.turnCount}
-                </span>
-              </p>
-              {memoryState.rollingSummary && (
-                <p className="line-clamp-4 text-[11px] text-[var(--text-secondary)]">
-                  {memoryState.rollingSummary}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* CENTER PANEL: Real-Time Live Transcript */}
-        <div
-          className={`card flex flex-col overflow-hidden lg:col-span-4 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
-            mobileTab === "split" || mobileTab === "transcript"
-              ? "h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
-              : "hidden lg:flex"
-          }`}
-        >
-          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-            <div className="flex items-center gap-2">
-              {sessionActive && !paused ? (
-                <Mic className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <MicOff className="h-4 w-4 text-[var(--text-muted)]" />
-              )}
-              <h2 className="text-sm font-semibold">Live Transcript</h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setTurns([]);
-                setPartialText("");
-              }}
-              className="btn-ghost px-2 py-1 text-xs"
-            >
-              <Eraser className="h-3.5 w-3.5" />
-              Clear
-            </button>
-          </div>
-
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {turns.length === 0 && !partialText && (
-              <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-                {sessionActive
-                  ? "Listening for speech... Partial phrases and confirmed sentences will appear here in real time."
-                  : "Click Start Live Session to begin streaming audio and live transcription."}
-              </div>
-            )}
-
-            <TranscriptTurnsList
-              turns={turns}
-              onDraftReply={(turn) =>
-                void triggerAIResponse(turn.text, {
-                  isPartial: false,
-                  stage: "finalize",
-                  speaker: turn.speaker,
-                  startedMs: turn.startedMs,
-                  detectedTopic: detectedTopic || undefined,
-                })
-              }
-            />
-
-            {partialText && (
-              <div className="rounded-xl border border-dashed border-accent/40 bg-accent-muted/40 p-3">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-accent">
-                    {partialSpeaker} (Speaking...)
-                  </span>
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-                </div>
-                <p className="text-sm italic text-[var(--text-secondary)]">
-                  {partialText}
-                </p>
-              </div>
-            )}
-
-            <div ref={transcriptEndRef} />
-          </div>
-        </div>
-
-        {/* RIGHT PANEL: Prominent Streaming AI Response Copilot */}
-        <div
-          className={`card flex flex-col overflow-hidden lg:col-span-5 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
-            mobileTab === "split" || mobileTab === "response"
-              ? "min-h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
-              : "hidden lg:flex"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-accent" />
-              <h2 className="text-sm font-semibold">Instant Response Preview</h2>
-              {detectedTopic && (
-                <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-                  {detectedTopic}
-                </span>
-              )}
-            </div>
-
-            <div>
-              {aiPhase === "drafting_preview" && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Drafting Preview...
-                </span>
-              )}
-              {aiPhase === "preview_ready" && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
-                  Preliminary Preview (Listening...)
-                </span>
-              )}
-              {aiPhase === "refining_final" && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-muted px-2.5 py-0.5 text-[11px] font-medium text-accent">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Refining Response...
-                </span>
-              )}
-              {aiPhase === "finalized" && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Finalized
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
-            {starterPhrase && (
-              <div className="rounded-xl border border-accent/30 bg-accent-muted/40 px-4 py-3">
-                <div className="mb-1 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-accent">
-                    Opening Starter ({starterPhrase.category}) · Temporary
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setStarterPhrase(null)}
-                    className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-                <p className="text-sm font-medium text-[var(--text-primary)]">
-                  &ldquo;{starterPhrase.phrase}&rdquo;
-                </p>
-              </div>
-            )}
-
-            {!aiResponse && aiPhase === "idle" && !starterPhrase ? (
-              <div className="flex h-full flex-col items-center justify-center py-10 text-center">
-                <AlertCircle className="mb-2 h-6 w-6 text-[var(--text-muted)]" />
-                <p className="text-sm font-medium text-[var(--text-secondary)]">
-                  Waiting for conversation context
-                </p>
-                <p className="mt-1 max-w-sm text-xs text-[var(--text-muted)]">
-                  As soon as enough spoken context arrives, your copilot will begin
-                  drafting natural, truthful English phrasing you can say aloud.
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-border-strong bg-surface-2 p-4 sm:p-5">
-                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Personalized AI Response
-                </p>
-                <p className="text-base leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap sm:text-lg">
-                  {aiResponse || "Generating personalized response..."}
-                </p>
-              </div>
-            )}
-
-            {factsUsed.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Profile Facts Referenced
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {factsUsed.map((fact, idx) => {
-                    const meta = CLASSIFICATION_META[fact.classification];
-                    return (
-                      <span
-                        key={`${fact.source_id}-${idx}`}
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
-                          meta?.badgeClass ||
-                          "border-border-subtle text-[var(--text-secondary)]"
-                        }`}
-                      >
-                        {fact.title} · {meta?.shortLabel || fact.classification}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Response Controls */}
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border-subtle bg-surface-1 px-4 py-3">
-            <button
-              type="button"
-              disabled={!aiResponse}
-              onClick={handleCopySuggestion}
-              className="btn-primary px-3 py-1.5 text-xs"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? "Copied" : "Copy"}
-            </button>
-            <button
-              type="button"
-              disabled={!aiResponse && !starterPhrase}
-              onClick={toggleSpeakDraft}
-              className={`px-2.5 py-1.5 text-xs ${
-                speaking
-                  ? "inline-flex items-center gap-1.5 rounded-lg bg-accent text-white font-medium"
-                  : "btn-secondary"
+          {/* Desktop 3-Panel / Mobile Adaptive Layout */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* LEFT PANEL: Session Setup, Mic Level & Performance */}
+            <div
+              className={`space-y-4 lg:col-span-3 ${
+                mobileTab === "memory" ? "block" : "hidden lg:block"
               }`}
-              title={speaking ? "Stop speaking" : "Speak generated draft aloud"}
             >
-              {speaking ? (
-                <VolumeX className="h-3.5 w-3.5" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5" />
-              )}
-              {speaking ? "Stop" : "Speak"}
-            </button>
-            <button
-              type="button"
-              disabled={turns.length === 0 && !partialText}
-              onClick={() => handleRewrite("regenerate")}
-              className="btn-secondary px-2.5 py-1.5 text-xs"
+              <div className="card p-4 space-y-3">
+                <h2 className="text-xs font-medium text-[var(--text-secondary)]">
+                  Session setup
+                </h2>
+
+                <div>
+                  <label
+                    htmlFor="live-profile"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    AI profile
+                  </label>
+                  <select
+                    id="live-profile"
+                    disabled={sessionActive}
+                    value={selectedProfileId}
+                    onChange={(e) => setSelectedProfileId(e.target.value)}
+                    className="input-field text-xs"
+                  >
+                    {profiles.length === 0 && <option value="">No profiles</option>}
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="live-stt"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    Speech recognition
+                  </label>
+                  <select
+                    id="live-stt"
+                    disabled={sessionActive}
+                    value={sttProvider}
+                    onChange={(e) => setSttProvider(e.target.value as STTProviderId)}
+                    className="input-field text-xs"
+                  >
+                    {STT_PROVIDER_CATALOG.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="live-input-lang"
+                      className="mb-1 block text-xs text-[var(--text-secondary)]"
+                    >
+                      Input lang
+                    </label>
+                    <select
+                      id="live-input-lang"
+                      disabled={sessionActive}
+                      value={inputLanguage}
+                      onChange={(e) => setInputLanguage(e.target.value)}
+                      className="input-field text-xs"
+                    >
+                      {(currentSttCatalog?.supportedLanguages ?? []).map((l) => (
+                        <option key={l.code} value={l.code}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="live-response-lang"
+                      className="mb-1 block text-xs text-[var(--text-secondary)]"
+                    >
+                      Response lang
+                    </label>
+                    <select
+                      id="live-response-lang"
+                      value={responseLanguage}
+                      onChange={(e) => setResponseLanguage(e.target.value)}
+                      className="input-field text-xs"
+                    >
+                      <option value="English">English</option>
+                      <option value="Simple English">Simple English</option>
+                      <option value="English (Indian Context)">English (India)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="live-style"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    Response style
+                  </label>
+                  <select
+                    id="live-style"
+                    value={responseStyle}
+                    onChange={(e) => setResponseStyle(e.target.value)}
+                    className="input-field text-xs"
+                  >
+                    <option value="natural_spoken">Natural spoken</option>
+                    <option value="concise">Crisp &amp; brief</option>
+                    <option value="executive">Executive</option>
+                    <option value="simple_english">Simple English</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="live-ai-provider"
+                      className="mb-1 block text-xs text-[var(--text-secondary)]"
+                    >
+                      AI provider
+                    </label>
+                    <select
+                      id="live-ai-provider"
+                      value={aiProvider}
+                      onChange={(e) => {
+                        const next = e.target.value as AIProviderId;
+                        setAiProvider(next);
+                        const savedCfg = apiConfigs.find(
+                          (c) => c.category === "ai" && c.provider === next
+                        );
+                        const cat = AI_PROVIDER_CATALOG.find((p) => p.id === next);
+                        setAiModel(
+                          savedCfg?.default_model || cat?.defaultModel || "gpt-4o-mini"
+                        );
+                      }}
+                      className="input-field text-xs"
+                    >
+                      {AI_PROVIDER_CATALOG.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="live-ai-model"
+                      className="mb-1 block text-xs text-[var(--text-secondary)]"
+                    >
+                      Model
+                    </label>
+                    <select
+                      id="live-ai-model"
+                      value={aiModel}
+                      onChange={(e) => setAiModel(e.target.value)}
+                      className="input-field text-xs"
+                    >
+                      {aiModel &&
+                        !(currentProviderCatalog?.models ?? []).some(
+                          (m) => m.id === aiModel
+                        ) && (
+                          <option value={aiModel}>{aiModel} (Saved)</option>
+                        )}
+                      {(currentProviderCatalog?.models ?? []).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="live-audio-source"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    Audio source
+                  </label>
+                  <select
+                    id="live-audio-source"
+                    disabled={sessionActive}
+                    value={audioSource}
+                    onChange={(e) => setAudioSource(e.target.value as AudioSourceType)}
+                    className="input-field text-xs"
+                  >
+                    <option value="microphone">Microphone (in-person / calls)</option>
+                    <option value="display_audio">Tab / meeting audio (desktop)</option>
+                  </select>
+                </div>
+
+                {audioSource === "microphone" && devices.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="live-mic-device"
+                      className="mb-1 block text-xs text-[var(--text-secondary)]"
+                    >
+                      Microphone device
+                    </label>
+                    <select
+                      id="live-mic-device"
+                      disabled={sessionActive}
+                      value={selectedDeviceId}
+                      onChange={(e) => setSelectedDeviceId(e.target.value)}
+                      className="input-field text-xs"
+                    >
+                      {devices.map((d) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Audio Level Meter */}
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>Input level</span>
+                    <span>
+                      {micPermission === "granted"
+                        ? "Ready"
+                        : micPermission === "denied"
+                          ? "Denied"
+                          : "Untested"}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+                    <div
+                      ref={audioBarRef}
+                      className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-75"
+                      style={{ width: "0%" }}
+                    />
+                  </div>
+                </div>
+
+                {/* Desktop Session Start / Stop Buttons */}
+                <div className="hidden lg:flex flex-col gap-2 pt-2">
+                  {!sessionActive ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!selectedProfileId}
+                        onClick={startLiveSession}
+                        className="btn-primary w-full py-2.5"
+                      >
+                        <Radio className="h-4 w-4" strokeWidth={1.5} />
+                        Start live session
+                      </button>
+                      <button
+                        type="button"
+                        onClick={testMicrophonePermission}
+                        className="btn-secondary w-full py-2 text-xs"
+                      >
+                        <Mic className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        Check microphone
+                      </button>
+                    </>
+                  ) : (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaused((p) => !p)}
+                        className="btn-secondary flex-1"
+                      >
+                        {paused ? (
+                          <Play className="h-4 w-4" strokeWidth={1.5} />
+                        ) : (
+                          <Pause className="h-4 w-4" strokeWidth={1.5} />
+                        )}
+                        {paused ? "Resume" : "Pause"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void stopLiveSession(true)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--negative-border)] bg-[var(--negative-muted)] px-3 py-2 text-sm font-medium text-[var(--negative)] hover:bg-surface-3 transition-colors duration-150"
+                      >
+                        <Square className="h-4 w-4" strokeWidth={1.5} />
+                        Stop
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Rolling Conversation Memory & Live Telemetry */}
+              <div className="card p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-medium text-[var(--text-secondary)]">
+                    Latency &amp; memory
+                  </h2>
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono text-xs ${
+                      wsStatus === "connected"
+                        ? "bg-[var(--positive-muted)] text-[var(--positive)]"
+                        : wsStatus === "reconnecting" || wsStatus === "connecting"
+                          ? "bg-[var(--warning-muted)] text-[var(--warning)]"
+                          : "bg-surface-3 text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {wsStatus}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">Speech → Text</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.speechToTranscriptMs !== undefined
+                        ? `${latency.speechToTranscriptMs}ms`
+                        : latency.sttDelayMs !== undefined
+                          ? `${latency.sttDelayMs}ms`
+                          : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">First draft</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.phraseToFirstDraftMs !== undefined
+                        ? `${latency.phraseToFirstDraftMs}ms`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">AI first token</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.aiTtftMs !== undefined ? `${latency.aiTtftMs}ms` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">Finalized</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.questionToFinalizedMs !== undefined
+                        ? `${latency.questionToFinalizedMs}ms`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">Total turn</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.endToEndMs !== undefined ? `${latency.endToEndMs}ms` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-surface-3 px-2.5 py-2">
+                    <p className="text-[11px] text-[var(--text-muted)]">Failures / Retries</p>
+                    <p className="mt-0.5 font-mono text-xs font-medium tabular-nums">
+                      {latency.apiFailures ?? 0} / {latency.retryCount ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                {latency.contextRetrievalMs !== undefined && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Context lookup:{" "}
+                    <span className="font-mono tabular-nums text-[var(--text-secondary)]">
+                      {latency.contextRetrievalMs}ms
+                    </span>
+                  </p>
+                )}
+
+                <div className="space-y-1.5 text-xs">
+                  <p className="text-[var(--text-muted)]">
+                    Turns tracked:{" "}
+                    <span className="font-mono font-medium tabular-nums text-[var(--text-primary)]">
+                      {memoryState.turnCount}
+                    </span>
+                  </p>
+                  {memoryState.rollingSummary && (
+                    <p className="line-clamp-4 text-xs text-[var(--text-secondary)]">
+                      {memoryState.rollingSummary}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* CENTER PANEL: Real-Time Live Transcript */}
+            <div
+              className={`card flex flex-col overflow-hidden lg:col-span-4 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
+                mobileTab === "split" || mobileTab === "transcript"
+                  ? "h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
+                  : "hidden lg:flex"
+              }`}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Regenerate
-            </button>
-            <button
-              type="button"
-              disabled={turns.length === 0 && !partialText}
-              onClick={() => handleRewrite("shorten")}
-              className="btn-secondary px-2.5 py-1.5 text-xs"
+              <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+                <div className="flex items-center gap-2">
+                  {sessionActive && !paused ? (
+                    <Mic className="h-4 w-4 text-[var(--accent-text)]" strokeWidth={1.5} />
+                  ) : (
+                    <MicOff className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+                  )}
+                  <h2 className="text-sm font-medium">Live transcript</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTurns([]);
+                    setPartialText("");
+                  }}
+                  className="btn-ghost px-2 py-1 text-xs"
+                >
+                  <Eraser className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Clear
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
+                {turns.length === 0 && !partialText && (
+                  <div className="py-12 text-center text-xs text-[var(--text-muted)]">
+                    {sessionActive
+                      ? "Listening for speech. Partial phrases and finalized sentences appear here."
+                      : "Start a live session to stream audio and view transcripts."}
+                  </div>
+                )}
+
+                <TranscriptTurnsList
+                  turns={turns}
+                  onDraftReply={(turn) =>
+                    void triggerAIResponse(turn.text, {
+                      isPartial: false,
+                      stage: "finalize",
+                      speaker: turn.speaker,
+                      startedMs: turn.startedMs,
+                      detectedTopic: detectedTopic || undefined,
+                    })
+                  }
+                />
+
+                {partialText && (
+                  <div className="rounded-lg border border-dashed border-border-strong bg-surface-3 p-3">
+                    <div className="mb-1 flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--accent-text)]">
+                        {partialSpeaker}
+                      </span>
+                      <span className="status-dot bg-[var(--accent)]" aria-hidden="true" />
+                    </div>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      {partialText}
+                    </p>
+                  </div>
+                )}
+
+                <div ref={transcriptEndRef} />
+              </div>
+            </div>
+
+            {/* RIGHT PANEL: Prominent Streaming AI Response Copilot */}
+            <div
+              className={`card flex flex-col overflow-hidden lg:col-span-5 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
+                mobileTab === "split" || mobileTab === "response"
+                  ? "min-h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
+                  : "hidden lg:flex"
+              }`}
             >
-              Shorten
-            </button>
-            <button
-              type="button"
-              disabled={turns.length === 0 && !partialText}
-              onClick={() => handleRewrite("professional")}
-              className="btn-secondary px-2.5 py-1.5 text-xs"
-            >
-              Professional
-            </button>
-            <button
-              type="button"
-              disabled={turns.length === 0 && !partialText}
-              onClick={() => handleRewrite("simple")}
-              className="btn-secondary px-2.5 py-1.5 text-xs"
-            >
-              Simple English
-            </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`status-dot ${
+                      aiPhase === "drafting_preview" || aiPhase === "refining_final"
+                        ? "bg-[var(--accent)]"
+                        : aiPhase === "finalized"
+                          ? "bg-[var(--positive)]"
+                          : "bg-[var(--text-muted)]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-sm font-medium">Suggested response</h2>
+                  {detectedTopic && (
+                    <span className="rounded-md bg-surface-3 px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+                      {detectedTopic}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  {aiPhase === "drafting_preview" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--warning-muted)] px-2 py-0.5 text-xs font-medium text-[var(--warning)]">
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+                      Drafting preview
+                    </span>
+                  )}
+                  {aiPhase === "preview_ready" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--warning-muted)] px-2 py-0.5 text-xs font-medium text-[var(--warning)]">
+                      Preliminary preview
+                    </span>
+                  )}
+                  {aiPhase === "refining_final" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-muted)] px-2 py-0.5 text-xs font-medium text-[var(--accent-text)]">
+                      <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />
+                      Refining response
+                    </span>
+                  )}
+                  {aiPhase === "finalized" && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--positive-muted)] px-2 py-0.5 text-xs font-medium text-[var(--positive)]">
+                      <CheckCircle2 className="h-3 w-3" strokeWidth={1.5} />
+                      Finalized
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-4">
+                {starterPhrase && (
+                  <div className="rounded-lg border border-border-strong bg-surface-3 px-4 py-3">
+                    <div className="mb-1 flex items-center justify-between text-xs">
+                      <span className="font-medium text-[var(--accent-text)]">
+                        Opening line · {starterPhrase.category}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setStarterPhrase(null)}
+                        className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                    <p className="text-sm font-medium text-[var(--text-primary)]">
+                      &ldquo;{starterPhrase.phrase}&rdquo;
+                    </p>
+                  </div>
+                )}
+
+                {!aiResponse && aiPhase === "idle" && !starterPhrase ? (
+                  <div className="flex h-full flex-col items-center justify-center py-10 text-center">
+                    <AlertCircle className="mb-2 h-5 w-5 text-[var(--text-muted)]" strokeWidth={1.5} />
+                    <p className="text-sm font-medium text-[var(--text-secondary)]">
+                      Waiting for conversation context
+                    </p>
+                    <p className="mt-1 max-w-sm text-xs text-[var(--text-muted)]">
+                      Once spoken context arrives, suggested phrasing grounded in your profile appears here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-border-strong bg-surface-3 p-4 sm:p-5">
+                    <p className="mb-2 text-xs text-[var(--text-muted)]">
+                      Spoken script
+                    </p>
+                    <p className="text-base leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap sm:text-lg">
+                      {aiResponse || "Generating response..."}
+                    </p>
+                  </div>
+                )}
+
+                {factsUsed.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Profile facts referenced
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {factsUsed.map((fact, idx) => {
+                        const meta = CLASSIFICATION_META[fact.classification];
+                        return (
+                          <span
+                            key={`${fact.source_id}-${idx}`}
+                            className={`rounded-md border px-2 py-0.5 text-xs ${
+                              meta?.badgeClass ||
+                              "border-border-subtle text-[var(--text-secondary)]"
+                            }`}
+                          >
+                            {fact.title} · {meta?.shortLabel || fact.classification}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Response Controls */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle bg-surface-0 px-4 py-3">
+                <button
+                  type="button"
+                  disabled={!aiResponse}
+                  onClick={handleCopySuggestion}
+                  className="btn-primary h-8 px-3 text-xs"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  )}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!aiResponse && !starterPhrase}
+                  onClick={toggleSpeakDraft}
+                  className={`h-8 px-2.5 text-xs ${
+                    speaking
+                      ? "inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] text-white font-medium"
+                      : "btn-secondary"
+                  }`}
+                  title={speaking ? "Stop speaking" : "Speak generated draft aloud"}
+                >
+                  {speaking ? (
+                    <VolumeX className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  )}
+                  {speaking ? "Stop" : "Speak"}
+                </button>
+                <button
+                  type="button"
+                  disabled={turns.length === 0 && !partialText}
+                  onClick={() => handleRewrite("regenerate")}
+                  className="btn-secondary h-8 px-2.5 text-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Regenerate
+                </button>
+                <button
+                  type="button"
+                  disabled={turns.length === 0 && !partialText}
+                  onClick={() => handleRewrite("shorten")}
+                  className="btn-secondary h-8 px-2.5 text-xs"
+                >
+                  Shorten
+                </button>
+                <button
+                  type="button"
+                  disabled={turns.length === 0 && !partialText}
+                  onClick={() => handleRewrite("professional")}
+                  className="btn-secondary h-8 px-2.5 text-xs"
+                >
+                  Professional
+                </button>
+                <button
+                  type="button"
+                  disabled={turns.length === 0 && !partialText}
+                  onClick={() => handleRewrite("simple")}
+                  className="btn-secondary h-8 px-2.5 text-xs"
+                >
+                  Simple English
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
         </>
       )}
     </div>

@@ -69,8 +69,8 @@ export function PwaRegistrar() {
   return (
     <>
       {!isOnline && (
-        <div className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-amber-500/95 px-4 py-2 text-xs font-medium text-zinc-950">
-          <WifiOff className="h-3.5 w-3.5 shrink-0" />
+        <div className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 border-b border-[var(--warning)]/30 bg-[var(--warning-muted)] px-4 py-2 text-xs font-medium text-[var(--warning)] backdrop-blur-sm">
+          <WifiOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
           <span>
             You are offline. Cached views remain accessible, but live transcription and AI
             responses require an active internet connection.
@@ -79,8 +79,8 @@ export function PwaRegistrar() {
       )}
 
       {installPrompt && !dismissedInstall && (
-        <div className="fixed bottom-20 right-4 z-40 hidden sm:flex items-center gap-3 rounded-xl border border-border-strong bg-surface-1 px-4 py-2.5 shadow-xl lg:bottom-5">
-          <Download className="h-4 w-4 text-accent" />
+        <div className="fixed bottom-20 right-4 z-40 hidden sm:flex items-center gap-3 rounded-xl border border-border-strong bg-surface-2 px-4 py-2.5 shadow-lg lg:bottom-5">
+          <Download className="h-4 w-4 text-[var(--accent-text)]" strokeWidth={1.5} />
           <div className="text-xs">
             <p className="font-medium text-[var(--text-primary)]">
               Install Live Copilot

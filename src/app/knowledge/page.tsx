@@ -283,8 +283,8 @@ export default function KnowledgeBasePage() {
               onClick={() => setShowAddForm((v) => !v)}
               className="btn-primary"
             >
-              <Plus className="h-4 w-4" />
-              Add Knowledge Item
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              Add knowledge item
             </button>
           </div>
         }
@@ -295,11 +295,11 @@ export default function KnowledgeBasePage() {
       {!selectedProfileId && !loading ? (
         <EmptyState
           icon={BookOpen}
-          title="Create an AI Profile first"
+          title="Create a profile first"
           description="Knowledge documents and facts are isolated per profile so context never leaks between different meetings or organizations."
           action={
             <Link href="/profiles?new=1" className="btn-primary">
-              Create Profile
+              Create profile
             </Link>
           }
         />
@@ -310,9 +310,9 @@ export default function KnowledgeBasePage() {
           {/* Upload + Semantic Search Bar */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="card p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Upload Document</h2>
-                <span className="text-[11px] text-[var(--text-muted)]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium text-[var(--text-primary)]">Upload document</h2>
+                <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
                   PDF, DOCX, TXT, MD, CSV, JSON (max 15 MB)
                 </span>
               </div>
@@ -323,6 +323,7 @@ export default function KnowledgeBasePage() {
                     setUploadClass(e.target.value as KnowledgeClassification)
                   }
                   className="input-field sm:w-52"
+                  aria-label="Upload classification"
                 >
                   {Object.entries(CLASSIFICATION_META).map(([key, meta]) => (
                     <option key={key} value={key}>
@@ -332,11 +333,11 @@ export default function KnowledgeBasePage() {
                 </select>
                 <label className="btn-secondary cursor-pointer flex-1 justify-center">
                   {uploading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                   ) : (
-                    <Upload className="h-4 w-4" />
+                    <Upload className="h-4 w-4" strokeWidth={1.5} />
                   )}
-                  <span>{uploading ? "Parsing & Indexing..." : "Choose & Upload File"}</span>
+                  <span>{uploading ? "Parsing & indexing..." : "Choose & upload file"}</span>
                   <input
                     type="file"
                     accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json"
@@ -350,7 +351,7 @@ export default function KnowledgeBasePage() {
 
             <form onSubmit={handleSemanticSearch} className="card p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Test Semantic Retrieval</h2>
+                <h2 className="text-sm font-medium text-[var(--text-primary)]">Test semantic retrieval</h2>
                 {searchResults !== null && (
                   <button
                     type="button"
@@ -358,7 +359,7 @@ export default function KnowledgeBasePage() {
                       setSearchResults(null);
                       setSearchQuery("");
                     }}
-                    className="text-xs text-accent hover:underline"
+                    className="text-xs text-[var(--accent-text)] hover:underline"
                   >
                     Clear results
                   </button>
@@ -368,14 +369,15 @@ export default function KnowledgeBasePage() {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Ask a test question to verify retrieved profile facts..."
+                  placeholder="Ask a test question"
+                  aria-label="Test retrieval query"
                   className="input-field"
                 />
                 <button type="submit" disabled={searching} className="btn-secondary shrink-0">
                   {searching ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                   ) : (
-                    <Search className="h-4 w-4" />
+                    <Search className="h-4 w-4" strokeWidth={1.5} />
                   )}
                   Search
                 </button>
@@ -385,8 +387,8 @@ export default function KnowledgeBasePage() {
 
           {searchResults !== null && (
             <div className="card p-5 space-y-3">
-              <h3 className="text-sm font-semibold">
-                Retrieved Context ({searchResults.length} matches)
+              <h3 className="text-sm font-medium text-[var(--text-primary)]">
+                Retrieved context (<span className="tabular-nums">{searchResults.length}</span> matches)
               </h3>
               {searchResults.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">
@@ -399,19 +401,19 @@ export default function KnowledgeBasePage() {
                     return (
                       <div
                         key={`${res.source_id}-${idx}`}
-                        className="rounded-lg border border-border-subtle bg-surface-2 p-3"
+                        className="rounded-lg border border-border-subtle bg-surface-3 p-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold">{res.title}</span>
+                          <span className="text-xs font-medium text-[var(--text-primary)]">{res.title}</span>
                           <div className="flex items-center gap-2">
                             {meta && (
                               <span
-                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
                               >
                                 {meta.shortLabel}
                               </span>
                             )}
-                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
                               score {res.score.toFixed(2)}
                             </span>
                           </div>
@@ -430,31 +432,39 @@ export default function KnowledgeBasePage() {
           {/* Add Manual Knowledge Item */}
           {showAddForm && (
             <form onSubmit={handleCreateItem} className="card p-5 space-y-4">
-              <h3 className="text-sm font-semibold">Add Knowledge Entry</h3>
+              <h3 className="text-sm font-medium text-[var(--text-primary)]">Add knowledge entry</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  <label
+                    htmlFor="knowledge-item-type"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
                     Type
                   </label>
                   <select
+                    id="knowledge-item-type"
                     value={itemType}
                     onChange={(e) => setItemType(e.target.value as KnowledgeItemType)}
                     className="input-field"
                   >
-                    <option value="fact">Confirmed Fact</option>
+                    <option value="fact">Confirmed fact</option>
                     <option value="faq">FAQ</option>
-                    <option value="approved_answer">Approved Answer</option>
-                    <option value="statistic">Verified Statistic</option>
+                    <option value="approved_answer">Approved answer</option>
+                    <option value="statistic">Verified statistic</option>
                     <option value="note">Note</option>
-                    <option value="link">Important Link</option>
+                    <option value="link">Important link</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  <label
+                    htmlFor="knowledge-item-class"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
                     Classification
                   </label>
                   <select
+                    id="knowledge-item-class"
                     value={itemClass}
                     onChange={(e) =>
                       setItemClass(e.target.value as KnowledgeClassification)
@@ -470,10 +480,14 @@ export default function KnowledgeBasePage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Source URL (Optional)
+                  <label
+                    htmlFor="knowledge-item-url"
+                    className="mb-1 block text-xs text-[var(--text-secondary)]"
+                  >
+                    Source URL (optional)
                   </label>
                   <input
+                    id="knowledge-item-url"
                     type="url"
                     value={itemUrl}
                     onChange={(e) => setItemUrl(e.target.value)}
@@ -484,28 +498,36 @@ export default function KnowledgeBasePage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                <label
+                  htmlFor="knowledge-item-title"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
+                >
                   Title / Question *
                 </label>
                 <input
+                  id="knowledge-item-title"
                   required
                   value={itemTitle}
                   onChange={(e) => setItemTitle(e.target.value)}
-                  placeholder="e.g., Title Sponsor Deliverable Package"
+                  placeholder="Title or question"
                   className="input-field"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                <label
+                  htmlFor="knowledge-item-content"
+                  className="mb-1 block text-xs text-[var(--text-secondary)]"
+                >
                   Details / Verified Answer *
                 </label>
                 <textarea
+                  id="knowledge-item-content"
                   required
                   rows={3}
                   value={itemContent}
                   onChange={(e) => setItemContent(e.target.value)}
-                  placeholder="Write exact verified facts, numbers, or approved phrasing..."
+                  placeholder="Verified facts, numbers, or approved phrasing"
                   className="input-field"
                 />
               </div>
@@ -519,8 +541,8 @@ export default function KnowledgeBasePage() {
                   Cancel
                 </button>
                 <button type="submit" disabled={savingItem} className="btn-primary">
-                  {savingItem && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Save Entry
+                  {savingItem && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />}
+                  Save entry
                 </button>
               </div>
             </form>
@@ -528,8 +550,8 @@ export default function KnowledgeBasePage() {
 
           {/* Uploaded Documents */}
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold">
-              Uploaded Documents ({documents.length})
+            <h2 className="text-sm font-medium text-[var(--text-primary)]">
+              Uploaded documents (<span className="tabular-nums">{documents.length}</span>)
             </h2>
             {documents.length === 0 ? (
               <div className="card-muted p-4 text-xs text-[var(--text-secondary)]">
@@ -545,16 +567,16 @@ export default function KnowledgeBasePage() {
                       className="card flex items-center justify-between gap-3 p-4"
                     >
                       <div className="flex min-w-0 items-start gap-3">
-                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-text)]" strokeWidth={1.5} />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{doc.file_name}</p>
-                          <p className="text-xs text-[var(--text-muted)]">
+                          <p className="truncate text-sm font-medium text-[var(--text-primary)]">{doc.file_name}</p>
+                          <p className="tabular-nums text-xs text-[var(--text-muted)]">
                             {doc.file_type.toUpperCase()} · {formatBytes(doc.file_size)} ·{" "}
                             {doc.chunk_count} chunks · {doc.status}
                           </p>
                           {meta && (
                             <span
-                              className={`mt-1.5 inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}
+                              className={`mt-1.5 inline-block rounded-md border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
                             >
                               {meta.label}
                             </span>
@@ -564,10 +586,10 @@ export default function KnowledgeBasePage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteDocument(doc.id)}
-                        className="btn-ghost p-2 text-rose-400"
+                        className="btn-ghost p-2 text-[var(--negative)] hover:bg-[var(--negative-muted)]"
                         aria-label={`Delete ${doc.file_name}`}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     </div>
                   );
@@ -579,15 +601,16 @@ export default function KnowledgeBasePage() {
           {/* Manual Knowledge Items */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold">
-                Classified Facts &amp; Notes ({filteredItems.length})
+              <h2 className="text-sm font-medium text-[var(--text-primary)]">
+                Classified facts &amp; notes (<span className="tabular-nums">{filteredItems.length}</span>)
               </h2>
               <select
                 value={filterClass}
                 onChange={(e) => setFilterClass(e.target.value)}
                 className="input-field w-52 py-1.5 text-xs"
+                aria-label="Filter by classification"
               >
-                <option value="all">All Classifications</option>
+                <option value="all">All classifications</option>
                 {Object.entries(CLASSIFICATION_META).map(([key, meta]) => (
                   <option key={key} value={key}>
                     {meta.label}
@@ -609,19 +632,19 @@ export default function KnowledgeBasePage() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-semibold">{item.title}</h3>
-                            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] uppercase text-[var(--text-muted)]">
-                              {item.item_type.replace("_", " ")}
+                            <h3 className="text-sm font-medium text-[var(--text-primary)]">{item.title}</h3>
+                            <span className="rounded-md border border-border-subtle bg-surface-3 px-1.5 py-0.5 text-[11px] capitalize text-[var(--text-muted)]">
+                              {item.item_type.replaceAll("_", " ")}
                             </span>
                             {meta && (
                               <span
-                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.badgeClass}`}
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
                               >
                                 {meta.label}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-[var(--text-muted)]">
+                          <p className="tabular-nums text-[11px] text-[var(--text-muted)]">
                             Updated {formatRelativeDate(item.updated_at)}
                           </p>
                         </div>
@@ -647,10 +670,10 @@ export default function KnowledgeBasePage() {
                           <button
                             type="button"
                             onClick={() => handleDeleteItem(item.id)}
-                            className="btn-ghost p-1.5 text-rose-400"
+                            className="btn-ghost p-1.5 text-[var(--negative)] hover:bg-[var(--negative-muted)]"
                             aria-label={`Delete ${item.title}`}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                           </button>
                         </div>
                       </div>
@@ -664,7 +687,7 @@ export default function KnowledgeBasePage() {
                           href={item.source_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-block text-xs text-accent hover:underline"
+                          className="inline-block text-xs text-[var(--accent-text)] hover:underline"
                         >
                           {item.source_url}
                         </a>

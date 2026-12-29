@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Loader2, Sparkles, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Loader2, X } from "lucide-react";
 import { ErrorBanner } from "@/components/ui/StateViews";
 import type { AIProfile } from "@/types/domain";
 
@@ -119,11 +119,52 @@ export function ProfileEditorModal({
         }
       : EMPTY_FORM
   );
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [activeTab, setActiveTab] = useState<
     "basic" | "background" | "requirements" | "style" | "instructions"
   >("basic");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    const handleClose = () => {
+      dialog.returnValue = "";
+      onClose();
+    };
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+      pressedOutside = false;
+    };
+    dialog.addEventListener("close", handleClose);
+    dialog.addEventListener("pointerdown", handlePointerDown);
+    dialog.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      dialog.removeEventListener("close", handleClose);
+      dialog.removeEventListener("pointerdown", handlePointerDown);
+      dialog.removeEventListener("pointerup", handlePointerUp);
+      if (dialog.open) dialog.close();
+    };
+  }, [onClose]);
 
   const setField = <K extends keyof ProfileFormState>(
     key: K,
@@ -175,62 +216,64 @@ export function ProfileEditorModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6">
-      <div className="card flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <h2 className="text-base font-semibold">
-              {initialProfile ? `Edit Profile: ${initialProfile.name}` : "Create AI Profile"}
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Information inside this profile stays strictly isolated from other profiles.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-ghost p-1.5"
-            aria-label="Close modal"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="profile-modal-title"
+      className="m-auto w-[calc(100%-1.5rem)] max-w-3xl max-h-[92vh] rounded-xl border border-border-subtle bg-surface-2 p-0 text-[var(--text-primary)] open:flex open:flex-col overflow-hidden"
+    >
+      <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+        <div>
+          <h1 id="profile-modal-title" className="text-base font-medium">
+            {initialProfile ? `Edit profile: ${initialProfile.name}` : "Create AI profile"}
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Information inside this profile stays isolated from other profiles.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => dialogRef.current?.close()}
+          className="btn-ghost p-1.5"
+          aria-label="Close modal"
+        >
+          <X className="h-4 w-4" strokeWidth={1.5} />
+        </button>
+      </div>
 
-        {!initialProfile && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-2 px-5 py-2.5">
-            <span className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)]">
-              <Sparkles className="h-3.5 w-3.5 text-accent" />
-              Starter presets:
-            </span>
-            {STARTER_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => setForm((prev) => ({ ...prev, ...preset.patch }))}
-                className="rounded-md border border-border-subtle bg-surface-1 px-2.5 py-1 text-xs hover:border-accent"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="flex gap-1 overflow-x-auto border-b border-border-subtle px-5 pt-2">
-          {tabs.map((tab) => (
+      {!initialProfile && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-0 px-5 py-2.5">
+          <span className="text-xs text-[var(--text-muted)]">
+            Starter presets
+          </span>
+          {STARTER_PRESETS.map((preset) => (
             <button
-              key={tab.id}
+              key={preset.label}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
-                activeTab === tab.id
-                  ? "border-accent text-accent"
-                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
+              onClick={() => setForm((prev) => ({ ...prev, ...preset.patch }))}
+              className="rounded-lg border border-border-subtle bg-surface-2 px-2.5 py-1 text-xs text-[var(--text-primary)] hover:border-border-strong transition-colors duration-150"
             >
-              {tab.label}
+              {preset.label}
             </button>
           ))}
         </div>
+      )}
+
+      <div className="flex gap-1 overflow-x-auto border-b border-border-subtle px-5 pt-2">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`shrink-0 border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
+              activeTab === tab.id
+                ? "border-[var(--accent)] text-[var(--text-primary)]"
+                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
@@ -479,17 +522,20 @@ export function ProfileEditorModal({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-border-subtle bg-surface-1 px-5 py-3.5">
-            <button type="button" onClick={onClose} className="btn-secondary">
+          <div className="flex items-center justify-end gap-2 border-t border-border-subtle bg-surface-0 px-5 py-3.5">
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              className="btn-secondary"
+            >
               Cancel
             </button>
             <button type="submit" disabled={saving} className="btn-primary">
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {initialProfile ? "Save Changes" : "Create Profile"}
+              {saving && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />}
+              {initialProfile ? "Save changes" : "Create profile"}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

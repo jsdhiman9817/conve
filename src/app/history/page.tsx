@@ -181,11 +181,12 @@ export default function SessionHistoryPage() {
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search sessions..."
+              placeholder="Search"
+              aria-label="Search sessions"
               className="input-field w-52"
             />
-            <button type="submit" className="btn-secondary">
-              <Search className="h-4 w-4" />
+            <button type="submit" className="btn-secondary" aria-label="Search">
+              <Search className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </form>
         }
@@ -194,15 +195,15 @@ export default function SessionHistoryPage() {
       {error && <ErrorBanner message={error} onRetry={() => loadSessions(searchQuery)} />}
 
       {loading ? (
-        <LoadingState label="Loading session history..." />
+        <LoadingState label="Loading session history" />
       ) : sessions.length === 0 ? (
         <EmptyState
           icon={History}
           title="No saved sessions found"
-          description="Live conversations you run (when transcript saving is enabled) will appear here with summaries and exportable transcripts."
+          description="Live conversations you run (when transcript saving is enabled) appear here with summaries and exportable transcripts."
           action={
             <Link href="/live" className="btn-primary">
-              Go to Live Room
+              Open live room
             </Link>
           }
         />
@@ -213,9 +214,9 @@ export default function SessionHistoryPage() {
             {sessions.map((s) => (
               <div
                 key={s.id}
-                className={`card flex items-center justify-between gap-2 p-3.5 transition-colors ${
+                className={`card flex items-center justify-between gap-2 p-3.5 transition-colors duration-150 ${
                   selectedSession?.id === s.id
-                    ? "border-accent bg-accent-muted/40"
+                    ? "border-[var(--accent)] bg-surface-3"
                     : "hover:border-border-strong"
                 }`}
               >
@@ -237,15 +238,15 @@ export default function SessionHistoryPage() {
                     className="btn-ghost p-1.5"
                     aria-label="Rename session"
                   >
-                    <Edit3 className="h-3.5 w-3.5" />
+                    <Edit3 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteSession(s.id)}
-                    className="btn-ghost p-1.5 text-rose-400"
+                    className="btn-ghost p-1.5 text-[var(--negative)]"
                     aria-label="Delete session"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </button>
                 </div>
               </div>
@@ -258,8 +259,8 @@ export default function SessionHistoryPage() {
               <div className="card p-5 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-4">
                   <div>
-                    <h2 className="text-lg font-semibold">{selectedSession.title}</h2>
-                    <p className="text-xs text-[var(--text-muted)]">
+                    <h2 className="text-lg font-medium">{selectedSession.title}</h2>
+                    <p className="font-mono text-xs text-[var(--text-muted)]">
                       {new Date(selectedSession.started_at).toLocaleString()} ·{" "}
                       {selectedSession.stt_provider} · {selectedSession.ai_model}
                     </p>
@@ -269,15 +270,15 @@ export default function SessionHistoryPage() {
                     onClick={exportMarkdown}
                     className="btn-secondary text-xs"
                   >
-                    <Download className="h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Export Markdown
                   </button>
                 </div>
 
                 {selectedSession.summary && (
-                  <div className="rounded-xl border border-border-subtle bg-surface-2 p-4">
-                    <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Conversation Summary
+                  <div className="rounded-lg border border-border-subtle bg-surface-3 p-4">
+                    <h3 className="mb-1.5 text-xs font-medium text-[var(--text-secondary)]">
+                      Conversation summary
                     </h3>
                     <p className="text-sm text-[var(--text-secondary)] whitespace-pre-wrap">
                       {selectedSession.summary}
@@ -287,56 +288,60 @@ export default function SessionHistoryPage() {
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      User Notes
-                    </h3>
+                    <label
+                      htmlFor="session-notes"
+                      className="text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      Notes
+                    </label>
                     <button
                       type="button"
                       disabled={savingNotes}
                       onClick={handleSaveNotes}
-                      className="btn-secondary py-1 px-2.5 text-xs"
+                      className="btn-secondary h-7 px-2.5 text-xs"
                     >
-                      {savingNotes && <Loader2 className="h-3 w-3 animate-spin" />}
-                      Save Notes
+                      {savingNotes && <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.5} />}
+                      Save notes
                     </button>
                   </div>
                   <textarea
+                    id="session-notes"
                     rows={3}
                     value={notesDraft}
                     onChange={(e) => setNotesDraft(e.target.value)}
-                    placeholder="Add post-meeting notes, commitments, or follow-up items..."
+                    placeholder="Add post-meeting notes, commitments, or follow-up items"
                     className="input-field text-xs"
                   />
                 </div>
 
                 <div className="space-y-3">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    Transcript &amp; AI Suggestions ({segments.length} turns)
+                  <h3 className="text-xs font-medium text-[var(--text-secondary)]">
+                    Transcript &amp; suggestions ({segments.length} turns)
                   </h3>
                   {segments.length === 0 ? (
                     <p className="text-xs text-[var(--text-muted)]">
                       No transcript segments recorded for this session.
                     </p>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       {segments.map((seg) => (
                         <div
                           key={seg.id}
-                          className="rounded-xl border border-border-subtle bg-surface-2 p-3.5 space-y-2"
+                          className="rounded-lg border border-border-subtle bg-surface-3 p-3.5 space-y-2"
                         >
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-accent">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-[var(--accent-text)]">
                               {seg.speaker_label}
                             </span>
-                            <span className="font-mono text-[var(--text-muted)]">
+                            <span className="font-mono tabular-nums text-[var(--text-muted)]">
                               {formatDurationMs(seg.started_ms)}
                             </span>
                           </div>
                           <p className="text-sm">{seg.text}</p>
                           {seg.ai_suggestion && (
-                            <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5 text-xs text-[var(--text-secondary)]">
-                              <span className="font-semibold text-emerald-400">
-                                Copilot Suggestion:{" "}
+                            <div className="rounded-lg border border-border-subtle bg-surface-0 p-2.5 text-xs text-[var(--text-secondary)]">
+                              <span className="font-medium text-[var(--positive)]">
+                                Suggested:{" "}
                               </span>
                               {seg.ai_suggestion}
                             </div>
