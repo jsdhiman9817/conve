@@ -1809,9 +1809,9 @@ export default function LiveRoomPage() {
 
         {/* CENTER PANEL: Real-Time Live Transcript */}
         <div
-          className={`card flex flex-col overflow-hidden lg:col-span-4 lg:h-[calc(100vh-14rem)] ${
+          className={`card flex flex-col overflow-hidden lg:col-span-4 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
             mobileTab === "split" || mobileTab === "transcript"
-              ? "h-[38vh] lg:h-[calc(100vh-14rem)]"
+              ? "h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
               : "hidden lg:flex"
           }`}
         >
@@ -1837,7 +1837,7 @@ export default function LiveRoomPage() {
             </button>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
             {turns.length === 0 && !partialText && (
               <div className="py-10 text-center text-xs text-[var(--text-muted)]">
                 {sessionActive
@@ -1879,9 +1879,9 @@ export default function LiveRoomPage() {
 
         {/* RIGHT PANEL: Prominent Streaming AI Response Copilot */}
         <div
-          className={`card flex flex-col overflow-hidden lg:col-span-5 lg:h-[calc(100vh-14rem)] ${
+          className={`card flex flex-col overflow-hidden lg:col-span-5 lg:h-[calc(100dvh-13.5rem)] min-h-0 ${
             mobileTab === "split" || mobileTab === "response"
-              ? "min-h-[38vh] lg:h-[calc(100vh-14rem)]"
+              ? "min-h-[38vh] lg:h-[calc(100dvh-13.5rem)]"
               : "hidden lg:flex"
           }`}
         >
@@ -1923,7 +1923,7 @@ export default function LiveRoomPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
             {starterPhrase && (
               <div className="rounded-xl border border-accent/30 bg-accent-muted/40 px-4 py-3">
                 <div className="mb-1 flex items-center justify-between text-[11px]">

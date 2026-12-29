@@ -14,6 +14,8 @@ import {
   MessageSquare,
   Mic,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   Settings,
   Sun,
@@ -50,7 +52,7 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_PRIMARY_TABS = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/profiles", label: "Profiles", icon: Users },
-  { href: "/prep", label: "Prep", icon: MessageSquare },
+  { href: "/mock", label: "Interviewer", icon: Mic },
   { href: "/live", label: "Live", icon: Radio },
 ];
 
@@ -63,7 +65,26 @@ export function AppShell({
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
@@ -103,24 +124,56 @@ export function AppShell({
   };
 
   return (
-    <div className="flex min-h-screen bg-surface-0 text-[var(--text-primary)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border-subtle lg:bg-surface-1">
-        <div className="flex h-14 items-center gap-2.5 border-b border-border-subtle px-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-white">
-            <Radio className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold tracking-tight">
-              Live Copilot
-            </p>
-            <p className="truncate text-[11px] text-[var(--text-muted)]">
-              Real-Time AI Assistant
-            </p>
-          </div>
+    <div className="flex min-h-dvh w-full overflow-x-hidden bg-surface-0 text-[var(--text-primary)]">
+      {/* Desktop Sticky Collapsible Sidebar */}
+      <aside
+        className={cn(
+          "hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-border-subtle lg:bg-surface-1 transition-all duration-200",
+          sidebarCollapsed ? "lg:w-[4.25rem]" : "lg:w-64"
+        )}
+      >
+        <div
+          className={cn(
+            "flex h-14 shrink-0 items-center border-b border-border-subtle",
+            sidebarCollapsed ? "justify-center px-2" : "justify-between px-4"
+          )}
+        >
+          <Link
+            href="/"
+            className={cn(
+              "flex min-w-0 items-center gap-2.5",
+              sidebarCollapsed && "hidden"
+            )}
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white">
+              <Radio className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold tracking-tight">
+                Live Copilot
+              </p>
+              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                Real-Time AI Assistant
+              </p>
+            </div>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            className="btn-ghost h-8 w-8 shrink-0 p-0"
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-3">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active =
@@ -132,19 +185,25 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
+                title={item.label}
                 className={cn(
-                  "flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "flex items-center rounded-lg py-2 text-sm font-medium transition-colors",
+                  sidebarCollapsed
+                    ? "justify-center px-2"
+                    : "justify-between px-3",
                   active
                     ? "bg-accent-muted text-accent"
                     : "text-[var(--text-secondary)] hover:bg-surface-2 hover:text-[var(--text-primary)]"
                 )}
               >
-                <span className="flex items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2.5">
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  {!sidebarCollapsed && (
+                    <span className="truncate">{item.label}</span>
+                  )}
                 </span>
-                {item.badge && (
-                  <span className="rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                {!sidebarCollapsed && item.badge && (
+                  <span className="shrink-0 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-accent">
                     {item.badge}
                   </span>
                 )}
@@ -153,23 +212,31 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="border-t border-border-subtle p-3 space-y-2">
-          <div className="flex items-center justify-between px-2 py-1">
+        <div className="shrink-0 border-t border-border-subtle p-2.5 space-y-2">
+          <div
+            className={cn(
+              "flex items-center",
+              sidebarCollapsed
+                ? "flex-col gap-1.5"
+                : "justify-between px-1 py-0.5"
+            )}
+          >
             <button
               type="button"
               onClick={toggleTheme}
-              className="btn-ghost px-2 py-1 text-xs"
+              className="btn-ghost px-2 py-1.5 text-xs"
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               aria-label="Toggle color theme"
             >
               {theme === "dark" ? (
                 <>
-                  <Sun className="h-3.5 w-3.5" />
-                  <span>Light</span>
+                  <Sun className="h-3.5 w-3.5 shrink-0" />
+                  {!sidebarCollapsed && <span>Light</span>}
                 </>
               ) : (
                 <>
-                  <Moon className="h-3.5 w-3.5" />
-                  <span>Dark</span>
+                  <Moon className="h-3.5 w-3.5 shrink-0" />
+                  {!sidebarCollapsed && <span>Dark</span>}
                 </>
               )}
             </button>
@@ -177,14 +244,15 @@ export function AppShell({
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="btn-ghost px-2 py-1 text-xs text-rose-400 hover:text-rose-300"
+                title="Sign out"
+                className="btn-ghost px-2 py-1.5 text-xs text-rose-400 hover:text-rose-300"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                {!sidebarCollapsed && <span>Sign out</span>}
               </button>
             )}
           </div>
-          {userEmail && (
+          {userEmail && !sidebarCollapsed && (
             <div className="flex items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-2">
               <UserCircle2 className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
               <span className="truncate text-xs text-[var(--text-secondary)]">
@@ -196,9 +264,9 @@ export function AppShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border-subtle bg-surface-1/95 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-border-subtle bg-surface-1/95 px-4 backdrop-blur lg:hidden">
           <Link href="/" className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-white">
               <Radio className="h-3.5 w-3.5" />
@@ -234,9 +302,9 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Drawer (positioned cleanly between top header and bottom tab bar) */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 top-14 z-40 overflow-y-auto bg-surface-0/95 p-4 backdrop-blur lg:hidden">
+          <div className="fixed inset-x-0 top-14 bottom-16 z-40 overflow-y-auto overscroll-contain bg-surface-0/95 p-4 backdrop-blur lg:hidden">
             <nav className="space-y-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
@@ -250,14 +318,21 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium",
+                      "flex items-center justify-between rounded-xl px-4 py-3 text-sm font-medium",
                       active
                         ? "bg-accent-muted text-accent"
                         : "text-[var(--text-secondary)] hover:bg-surface-2"
                     )}
                   >
-                    <Icon className="h-4 w-4" />
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-3">
+                      <Icon className="h-4 w-4" />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge && (
+                      <span className="rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
@@ -280,12 +355,12 @@ export function AppShell({
           </div>
         )}
 
-        <main className="flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:pb-8">
+        <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:pb-8">
           <div className="mx-auto w-full max-w-7xl">{children}</div>
         </main>
 
         {/* Mobile Bottom Tab Navigation */}
-        <nav className="fixed bottom-0 inset-x-0 z-30 flex h-16 items-center justify-around border-t border-border-subtle bg-surface-1/95 px-2 backdrop-blur lg:hidden">
+        <nav className="fixed bottom-0 inset-x-0 z-30 flex h-16 items-center justify-around border-t border-border-subtle bg-surface-1/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           {MOBILE_PRIMARY_TABS.map((tab) => {
             const Icon = tab.icon;
             const active =
