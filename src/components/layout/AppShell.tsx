@@ -84,7 +84,11 @@ export function AppShell({
   }, []);
 
   const isAuthPage =
-    pathname === "/login" || pathname === "/signup" || pathname === "/offline";
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/offline";
 
   if (isAuthPage) {
     return <div className="min-h-screen bg-surface-0">{children}</div>;

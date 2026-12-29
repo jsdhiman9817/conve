@@ -2,7 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { getSupabaseConfig, isSupabaseConfigured } from "@/lib/supabase/config";
 
-const PUBLIC_PATHS = new Set(["/login", "/signup", "/offline", "/api/health"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/signup",
+  "/forgot-password",
+  "/reset-password",
+  "/offline",
+  "/api/health",
+]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
