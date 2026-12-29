@@ -4,6 +4,7 @@ import {
   composeInterviewerBrief,
   computeInterviewerHoldMs,
   computeInterviewPhase,
+  condenseInterviewerReaction,
   getLatestInterviewerQuestion,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
@@ -170,5 +171,38 @@ describe("AI Voice Interviewer helpers", () => {
         turboMode: true,
       })
     ).toBe(400);
+  });
+
+  it("condenses unsolicited praise openers to crisp 1-2 word replies while keeping factual Q&A intact", () => {
+    const parsed = parseLiveInterviewerOutput(
+      "That's really impressive! How did you scale the API under load?\nStatus: Appreciated\nNote: Strong systems ownership."
+    );
+    expect(parsed.reactionStatus).toBe("appreciated");
+    expect(parsed.spokenResponse).toBe(
+      "Got it. How did you scale the API under load?"
+    );
+
+    expect(
+      condenseInterviewerReaction(
+        "I really appreciate how clearly you explained that. What metrics improved?",
+        "followup"
+      )
+    ).toBe("Got it. What metrics improved?");
+
+    expect(
+      condenseInterviewerReaction(
+        "Makes sense. How many contributors joined last quarter?",
+        "followup"
+      )
+    ).toBe("Makes sense. How many contributors joined last quarter?");
+
+    expect(
+      condenseInterviewerReaction(
+        "That's a great question! We run weekly mentorship circles for contributors.",
+        "candidate_question"
+      )
+    ).toBe(
+      "That's a great question! We run weekly mentorship circles for contributors."
+    );
   });
 });
