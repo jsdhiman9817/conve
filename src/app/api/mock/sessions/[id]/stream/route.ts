@@ -14,6 +14,7 @@ import {
 } from "@/lib/live/context-cache";
 import {
   buildAdaptivePlaybookDirective,
+  buildGreetingToIntroReply,
   ENGLISH_LEVEL_OPTIONS,
   INTERVIEW_PHASES,
   isSimpleGreetingReply,
@@ -144,16 +145,21 @@ export async function POST(
   }
 
   const brief = parseInterviewerBrief(session.scenario_notes || "");
+  const isHostMode = brief.interviewMode === "host_interviewer";
+  const isOpeningGreetingTurn =
+    isHostMode && !hasAskedInterviewQuestion && isSimpleGreetingReply(utterance);
 
   const [profile, retrievedFacts] = await Promise.all([
     getCachedProfile(supabase, user.id, session.profile_id),
-    retrieveFastLiveKnowledge(
-      supabase,
-      user.id,
-      session.profile_id,
-      `${session.counterpart_role} ${brief.roleDescription} ${brief.focusTopics} Interviewer Playbook ${utterance}`,
-      isInstantDraft ? 3 : 6
-    ),
+    isInstantDraft || isOpeningGreetingTurn
+      ? Promise.resolve([])
+      : retrieveFastLiveKnowledge(
+          supabase,
+          user.id,
+          session.profile_id,
+          `${session.counterpart_role} ${brief.roleDescription} ${brief.focusTopics} Interviewer Playbook ${utterance}`,
+          6
+        ),
   ]);
 
   if (!profile) {
@@ -167,8 +173,6 @@ export async function POST(
   const targetModel = isInstantDraft
     ? selectFastDraftModel(primaryCred.provider, primaryCred.model, primaryCred.baseUrl)
     : primaryCred.model;
-
-  const isHostMode = brief.interviewMode === "host_interviewer";
   const effectiveEnglish =
     mode === "easy_english"
       ? "easy"
@@ -210,8 +214,7 @@ export async function POST(
       ? `ALREADY ASKED (DO NOT REPEAT NEWLY ASKED QUESTIONS):\n${previousQuestions.map((q) => `- ${q}`).join("\n")}`
       : "";
 
-  const isOpeningGreetingTurn =
-    isHostMode && !hasAskedInterviewQuestion && isSimpleGreetingReply(utterance);
+  const isOpeningGreetingTurnNow = isOpeningGreetingTurn;
 
   const conversationRules = `REAL HUMAN CORPORATE INTERVIEWER RULES:
 - English Level: ${engMeta.label} — ${engMeta.promptHint}
@@ -223,8 +226,8 @@ ${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, 
      - DO NOT move to a new topic or new question!
      - Restate or gently simplify THE EXACT SAME QUESTION in 1–2 crystal-clear short lines.
      - End with "Status: Repeat" and "Note: Candidate asked to repeat/clarify — same question kept."
-  2) GREETING REPLY BEFORE Q1: If we are still at the opening greeting (no interview question asked yet) and the candidate just returned a greeting ("I'm doing good", "Hello", etc.):
-     - Acknowledge warmly ("Good.") and immediately ask the REAL Opening Question #1 (background + motivation/personal mindset).
+  2) GREETING REPLY BEFORE Q1: If no real interview question has been asked yet (candidate just replied to greeting or asked "how are you"):
+     - If they asked "how are you" / "how about you", briefly answer first ("I'm doing great, thanks for asking!") and ALWAYS ask Question #1 for their PERSONAL INTRODUCTION (background, college or current work, and why this role) — NEVER jump straight into technical or role-specific questions first.
      - End with "Status: Greeting".
   3) CANDIDATE QUESTION BACK TO COMPANY: If candidate asks YOU/the company a question (about the role, ${brief.targetCompany || profile.organization_name || "the company"}, hours, pay/stipend, culture, OR Candidate Q&A stage):
      - Answer concisely and truthfully using ONLY confirmed facts (say clearly if team confirmation is needed; never fabricate pay/benefits), then invite further questions or transition cleanly.
@@ -255,7 +258,8 @@ ${brief.focusTopics ? `- Must-Cover Topics / Skills: ${brief.focusTopics}` : ""}
 ${brief.candidateName ? `- Candidate Name: ${brief.candidateName}` : ""}`,
           `INTERVIEW PHASE & TIMING:
 - Phase: ${activePhase.label} — ${activePhase.guidance}
-${isOpeningGreetingTurn ? "- NOTE: Candidate just returned your opening greeting. Transition smoothly into Opening Interview Question #1 (covering introduction + personal/mindset background)." : ""}
+${!hasAskedInterviewQuestion ? "- MANDATORY STEP 1 INTRO RULE: Opening Question #1 MUST be Personal Introduction (never skip straight to technical/role questions). Answer 'how are you' briefly first if the candidate asked it." : ""}
+${isOpeningGreetingTurnNow ? "- NOTE: Candidate just returned your opening greeting. Transition smoothly into Opening Interview Question #1 (covering introduction + personal/mindset background)." : ""}
 ${remainingMinutes !== undefined ? `- Remaining Time: ~${Math.max(1, Math.round(remainingMinutes))} mins (of ${brief.durationMinutes} mins total).` : ""}`,
           adaptivePlaybookBlock,
           TRUTHFULNESS_CORE_DIRECTIVE,
@@ -337,6 +341,106 @@ ${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle co
       let activeProvider = primaryCred.provider;
 
       try {
+        // Ultra-fast <20ms deterministic Greeting -> Personal Intro Q1 path (no external LLM delay)
+        if (isOpeningGreetingTurnNow && mode === "next_question") {
+          const introReply = buildGreetingToIntroReply({
+            utterance,
+            role: session.counterpart_role,
+            company: brief.targetCompany,
+            candidateName: brief.candidateName,
+            englishLevel: effectiveEnglish,
+            allowHinglish: hinglishEnabled,
+          });
+          firstTokenMs = Math.max(1, Date.now() - requestStartMs);
+          sendEvent("telemetry", {
+            stage,
+            providerUsed: "instant-flow",
+            aiTtftMs: firstTokenMs,
+            contextRetrievalMs,
+            retryCount: 0,
+          });
+          sendEvent("delta", { text: introReply });
+
+          const baseTurnTimestamp = new Date().toISOString();
+          const greetingUserTurn =
+            !isPartial && stage === "finalize"
+              ? {
+                  id: crypto.randomUUID(),
+                  session_id: sessionId,
+                  turn_index: recentExchanges.length,
+                  speaker: "user" as const,
+                  content: utterance.trim(),
+                  feedback: null,
+                  promoted_to_knowledge: false,
+                  created_at: baseTurnTimestamp,
+                }
+              : null;
+          const introPartnerTurn =
+            !isPartial && stage === "finalize"
+              ? {
+                  id: crypto.randomUUID(),
+                  session_id: sessionId,
+                  turn_index: recentExchanges.length + 1,
+                  speaker: "partner" as const,
+                  content: introReply,
+                  feedback: null,
+                  promoted_to_knowledge: false,
+                  created_at: baseTurnTimestamp,
+                }
+              : null;
+
+          const fastTotalMs = Date.now() - requestStartMs;
+          sendEvent("done", {
+            stage,
+            nextQuestion: introReply,
+            reactionStatus: "greeting",
+            assessmentNote: "Answered greeting cleanly and started with Personal Introduction (Q1).",
+            repeatLocked: false,
+            userTurn: greetingUserTurn,
+            partnerTurn: introPartnerTurn,
+            providerUsed: "instant-flow",
+            aiTtftMs: firstTokenMs,
+            endToEndMs: fastTotalMs,
+            contextRetrievalMs,
+            retryCount: 0,
+          });
+
+          if (!isPartial && stage === "finalize" && greetingUserTurn && introPartnerTurn) {
+            const { count } = await supabase
+              .from("mock_turns")
+              .select("id", { count: "exact", head: true })
+              .eq("session_id", sessionId)
+              .eq("user_id", user.id);
+            const baseIdx = count ?? 0;
+            await Promise.all([
+              supabase.from("mock_turns").insert([
+                {
+                  id: greetingUserTurn.id,
+                  user_id: user.id,
+                  session_id: sessionId,
+                  turn_index: baseIdx,
+                  speaker: "user",
+                  content: greetingUserTurn.content,
+                  feedback: null,
+                },
+                {
+                  id: introPartnerTurn.id,
+                  user_id: user.id,
+                  session_id: sessionId,
+                  turn_index: baseIdx + 1,
+                  speaker: "partner",
+                  content: introPartnerTurn.content,
+                },
+              ]),
+              supabase
+                .from("mock_sessions")
+                .update({ updated_at: new Date().toISOString() })
+                .eq("id", sessionId),
+            ]);
+          }
+          return;
+        }
+
         for await (const chunk of streamWithFailover({
           candidates,
           userId: user.id,
@@ -344,10 +448,10 @@ ${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle co
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
-          temperature: isInstantDraft ? 0.2 : 0.4,
-          maxTokens: isInstantDraft ? 55 : 135,
+          temperature: isInstantDraft ? 0.2 : 0.35,
+          maxTokens: isInstantDraft ? 45 : isHostMode ? 95 : 130,
           lowLatency: true,
-          timeoutMs: isInstantDraft ? 5500 : 8500,
+          timeoutMs: isInstantDraft ? 4500 : 8000,
           isFastDraft: isInstantDraft,
           signal: request.signal,
           onFailover: (info) => {
@@ -389,17 +493,16 @@ ${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle co
 
         const isRepeatLock = reactionStatus === "repeat";
         const isGreetingTransition =
-          reactionStatus === "greeting" || isOpeningGreetingTurn;
+          reactionStatus === "greeting" || isOpeningGreetingTurnNow;
 
         const baseTurnTimestamp = new Date().toISOString();
-        // Repeat requests keep the exact same Q# without logging a fake answer turn;
-        // Greeting transitions smoothly persist Q1 without grading "I'm fine" as a real answer.
+        // Repeat requests keep exact Q# without logging a duplicate turn;
+        // Greeting transitions still log what the candidate said (unscored) alongside Q1.
         const shouldPersistUserAnswer =
           !isPartial &&
           stage === "finalize" &&
           mode === "next_question" &&
-          !isRepeatLock &&
-          !isGreetingTransition;
+          !isRepeatLock;
 
         const optimisticUserTurn = shouldPersistUserAnswer
           ? {
@@ -408,23 +511,24 @@ ${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle co
               turn_index: recentExchanges.length,
               speaker: "user" as const,
               content: utterance.trim(),
-              feedback: assessmentNote
-                ? {
-                    scores: {
-                      relevance: 8,
-                      clarity: 8,
-                      grammar: 8,
-                      accuracy: 8,
-                      professionalism: 8,
-                      structure: 8,
-                    },
-                    corrected_answer: utterance.trim(),
-                    natural_version: nextQuestion,
-                    simple_english_version: assessmentNote,
-                    explanation: assessmentNote,
-                    suggested_followups: [],
-                  }
-                : null,
+              feedback:
+                !isGreetingTransition && assessmentNote
+                  ? {
+                      scores: {
+                        relevance: 8,
+                        clarity: 8,
+                        grammar: 8,
+                        accuracy: 8,
+                        professionalism: 8,
+                        structure: 8,
+                      },
+                      corrected_answer: utterance.trim(),
+                      natural_version: nextQuestion,
+                      simple_english_version: assessmentNote,
+                      explanation: assessmentNote,
+                      suggested_followups: [],
+                    }
+                  : null,
               promoted_to_knowledge: false,
               created_at: baseTurnTimestamp,
             }

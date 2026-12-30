@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAdaptivePlaybookDirective,
+  buildGreetingToIntroReply,
+  buildInstantInterviewerStarter,
   combineSpokenAnswer,
   composeInterviewerBrief,
   computeInterviewerHoldMs,
@@ -219,12 +221,32 @@ describe("AI Voice Interviewer helpers", () => {
     );
     expect(greeting.reactionStatus).toBe("greeting");
 
-    expect(isSimpleGreetingReply("Hi good afternoon, I am doing fine thank you")).toBe(
-      true
-    );
+    expect(
+      isSimpleGreetingReply("Hi good afternoon, I am doing fine thank you")
+    ).toBe(true);
+    expect(
+      isSimpleGreetingReply("I am good and how are you?")
+    ).toBe(true);
     expect(
       isSimpleGreetingReply("I built a distributed cache with Redis and Node.js")
     ).toBe(false);
+
+    const introQ = buildGreetingToIntroReply({
+      utterance: "I am good and how are you?",
+      role: "Technical Head",
+      company: "Ergons",
+    });
+    expect(introQ).toContain("doing great");
+    expect(introQ.toLowerCase()).toContain("introduce yourself");
+    expect(introQ).toContain("Technical Head");
+
+    expect(
+      buildInstantInterviewerStarter({
+        utterance: "I am good and how are you?",
+        hasAskedInterviewQuestion: false,
+        role: "Technical Head",
+      })
+    ).toContain("introduce yourself");
 
     const playbook = buildAdaptivePlaybookDirective({
       playbookText: "Prefers crisp 1-2 line scenario follow-ups.",

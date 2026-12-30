@@ -431,24 +431,104 @@ export function condenseInterviewerReaction(
 export function isSimpleGreetingReply(text: string): boolean {
   const clean = text.trim();
   if (!clean || !/[a-z]/i.test(clean)) return false;
-  if (clean.split(/\s+/).length > 14) return false;
+  if (clean.split(/\s+/).length > 16) return false;
   const remainder = clean
-    .replace(/[.,!?]+/g, " ")
+    .replace(/[.,!?;:]+/g, " ")
     .replace(
-      /\b(?:good\s+(?:morning|afternoon|evening)|nice\s+to\s+meet\s+you|pleasure\s+to\s+meet\s+you|glad\s+to\s+be\s+here|how\s+are\s+you|thank\s+you|all\s+good|yes\s+sir|yes\s+ma'?am)\b/gi,
+      /\b(?:good\s+(?:morning|afternoon|evening)|nice\s+to\s+meet\s+you|pleasure\s+to\s+meet\s+you|glad\s+to\s+be\s+here|how\s+(?:are|r)\s+(?:you|u)(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|how\s+about\s+you|what\s+about\s+you|aap\s+kaise\s+hain|kaise\s+hain|main\s+theek\s+hoon|theek\s+hoon|thank\s+you|so\s+much|all\s+good|yes\s+sir|yes\s+ma'?am)\b/gi,
       ""
     )
     .replace(
-      /\b(?:i(?:'?m|\s+am)\s+)?doing\s+(?:good|fine|great|well)\b/gi,
+      /\b(?:i(?:'?m|\s+am)\s+)?doing\s+(?:good|fine|great|well|awesome|okay|ok)\b/gi,
       ""
     )
-    .replace(/\bi(?:'?m|\s+am)\s+(?:good|fine|great|well)\b/gi, "")
     .replace(
-      /\b(?:hi+|hello|hey|namaste|sir|ma'?am|yes|fine|good|great|well|ready|thanks?|and\s+you|too)\b/gi,
+      /\bi(?:'?m|\s+am)\s+(?:good|fine|great|well|awesome|okay|ok|ready)\b/gi,
+      ""
+    )
+    .replace(
+      /\b(?:hi+|hello|hey|namaste|sir|ma'?am|yes|yeah|haan|ji|bilkul|fine|good|great|well|ready|thanks?|and|too|here)\b/gi,
       ""
     )
     .trim();
   return remainder.length === 0;
+}
+
+export function buildGreetingToIntroReply(params: {
+  utterance: string;
+  role: string;
+  company?: string;
+  candidateName?: string;
+  englishLevel?: EnglishLevelId;
+  allowHinglish?: boolean;
+}): string {
+  const clean = params.utterance.trim();
+  const askedHowAreYou =
+    /\b(?:how\s+(?:are|r)\s+(?:you|u)(?:\s+doing)?|how(?:'s|\s+is)\s+it\s+going|how\s+about\s+you|what\s+about\s+you|aap\s+kaise|kaise\s+hain)\b/i.test(
+      clean
+    );
+  const usedHindi =
+    params.allowHinglish !== false &&
+    /\b(?:aap|kaise|hain|theek|haan|ji|main|hoon)\b/i.test(clean);
+
+  const companySuffix = params.company?.trim()
+    ? ` at ${params.company.trim()}`
+    : "";
+  const roleLabel = params.role.trim() || "this role";
+  const namePrefix = params.candidateName?.trim()
+    ? `${params.candidateName.trim()}, `
+    : "";
+
+  if (usedHindi) {
+    return `${askedHowAreYou ? "Main bilkul badhiya hoon, poochne ke liye shukriya! " : "Badhiya. "}To start, ${namePrefix}thoda apna introduction dijiye—aapka college ya current work aur ${roleLabel}${companySuffix} mein aap kyun interested hain?`;
+  }
+
+  const greetingAck = askedHowAreYou
+    ? "I'm doing great, thanks for asking! "
+    : "Glad to hear that. ";
+
+  if (params.englishLevel === "executive") {
+    return `${greetingAck}To kick things off, ${namePrefix}could you give me a quick introduction—your background, current work or studies, and what brings you to ${roleLabel}${companySuffix}?`;
+  }
+
+  return `${greetingAck}To start, ${namePrefix}please introduce yourself—tell me about your background, college or work, and why you want the ${roleLabel} role${companySuffix}.`;
+}
+
+export function buildInstantInterviewerStarter(params: {
+  utterance: string;
+  hasAskedInterviewQuestion: boolean;
+  currentQuestion?: string;
+  role: string;
+  company?: string;
+  candidateName?: string;
+  englishLevel?: EnglishLevelId;
+  allowHinglish?: boolean;
+}): string | null {
+  const clean = params.utterance.trim();
+  if (!clean) return null;
+
+  if (!params.hasAskedInterviewQuestion && isSimpleGreetingReply(clean)) {
+    return buildGreetingToIntroReply({
+      utterance: clean,
+      role: params.role,
+      company: params.company,
+      candidateName: params.candidateName,
+      englishLevel: params.englishLevel,
+      allowHinglish: params.allowHinglish,
+    });
+  }
+
+  if (
+    params.currentQuestion &&
+    /\b(?:repeat|again|pardon|didn'?t\s+(?:hear|catch|get)|can'?t\s+understand|samajh\s+nahi|dobara|phir\s+se)\b/i.test(
+      clean
+    ) &&
+    clean.split(/\s+/).length <= 16
+  ) {
+    return `Sure — let me repeat that: ${params.currentQuestion}`;
+  }
+
+  return "Got it — forming the next follow-up question based on what you shared...";
 }
 
 export function buildAdaptivePlaybookDirective(params: {

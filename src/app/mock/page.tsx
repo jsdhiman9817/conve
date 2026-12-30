@@ -44,12 +44,14 @@ import {
   shouldStitchWithPreviousUtterance,
 } from "@/lib/live/turn-detector";
 import {
+  buildInstantInterviewerStarter,
   computeInterviewerHoldMs,
   computeInterviewPhase,
   ENGLISH_LEVEL_OPTIONS,
   getLatestInterviewerQuestion,
   INTERVIEW_PHASES,
   INTERVIEW_STYLE_OPTIONS,
+  isSimpleGreetingReply,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
   type AnswerReactionStatus,
@@ -547,16 +549,6 @@ export default function MockMeetingsPage() {
       lastDraftInputRef.current = clean;
       const isInstantStage = opts.stage === "instant_draft";
 
-      if (isInstantStage) {
-        setStreamPhase("drafting_preview");
-      } else {
-        setStreamPhase("streaming_next");
-        setStreamingFinalQuestion("");
-        if (opts.mode !== "easy_english") {
-          setLatestSignalNote("");
-        }
-      }
-
       const currentPartnerTurns = turnsRef.current.filter(
         (t) => t.speaker === "partner"
       );
@@ -572,6 +564,56 @@ export default function MockMeetingsPage() {
         speaker: t.speaker,
         content: t.content,
       }));
+
+      // Immediate <15ms UI feedback before network roundtrip so screen never stays blank
+      let instantCueTimer: ReturnType<typeof setTimeout> | null = null;
+      let firstDeltaReceived = false;
+
+      if (isInstantStage) {
+        setStreamPhase("drafting_preview");
+      } else {
+        setStreamPhase("streaming_next");
+        if (
+          !hasAskedInterviewQuestion &&
+          isSimpleGreetingReply(clean) &&
+          sessionBrief.interviewMode === "host_interviewer"
+        ) {
+          const instantIntro = buildInstantInterviewerStarter({
+            utterance: clean,
+            hasAskedInterviewQuestion: false,
+            role: session.counterpart_role,
+            company: sessionBrief.targetCompany,
+            candidateName: sessionBrief.candidateName,
+            englishLevel: opts.overrideEnglishLevel ?? englishLevel,
+            allowHinglish,
+          });
+          setStreamingFinalQuestion(instantIntro || "");
+        } else {
+          setStreamingFinalQuestion("");
+          if (opts.mode !== "easy_english") {
+            instantCueTimer = setTimeout(() => {
+              if (!firstDeltaReceived && !controller.signal.aborted) {
+                const starter = buildInstantInterviewerStarter({
+                  utterance: clean,
+                  hasAskedInterviewQuestion,
+                  currentQuestion: currentQ,
+                  role: session.counterpart_role,
+                  company: sessionBrief.targetCompany,
+                  candidateName: sessionBrief.candidateName,
+                  englishLevel: opts.overrideEnglishLevel ?? englishLevel,
+                  allowHinglish,
+                });
+                if (starter) {
+                  setPreviewQuestion((prev) => prev || starter);
+                }
+              }
+            }, 25);
+          }
+        }
+        if (opts.mode !== "easy_english") {
+          setLatestSignalNote("");
+        }
+      }
 
       let accumulated = "";
 
@@ -623,6 +665,13 @@ export default function MockMeetingsPage() {
               } else if (eventName === "telemetry" && data.aiTtftMs !== undefined) {
                 setStreamTtftMs(data.aiTtftMs);
               } else if (eventName === "delta" && data.text) {
+                if (!firstDeltaReceived) {
+                  firstDeltaReceived = true;
+                  if (instantCueTimer) {
+                    clearTimeout(instantCueTimer);
+                    instantCueTimer = null;
+                  }
+                }
                 accumulated += data.text;
                 const parsed = parseLiveInterviewerOutput(accumulated);
                 if (isInstantStage) {
@@ -711,6 +760,11 @@ export default function MockMeetingsPage() {
           );
           setStreamPhase("idle");
         }
+      } finally {
+        if (instantCueTimer) {
+          clearTimeout(instantCueTimer);
+          instantCueTimer = null;
+        }
       }
     },
     [allowHinglish, englishLevel, speakQuestionText]
@@ -759,13 +813,13 @@ export default function MockMeetingsPage() {
           if (decision.stage === "stage_a_instant_draft") {
             stageADraftedRef.current = true;
             if (draftDebounceRef.current) clearTimeout(draftDebounceRef.current);
-            // Ultra-snappy 80ms debounce so live preview begins immediately
+            // Ultra-snappy 30ms debounce so live preview begins well under 100ms
             draftDebounceRef.current = setTimeout(() => {
               void triggerNextQuestionStream(effectiveAnswer, {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 80);
+            }, 30);
           } else if (
             decision.stage === "stage_b_refine" &&
             hasMaterialTopicShift(activeDraftInputRef.current, effectiveAnswer)
@@ -776,7 +830,7 @@ export default function MockMeetingsPage() {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 110);
+            }, 45);
           }
         }
         return;
@@ -821,6 +875,20 @@ export default function MockMeetingsPage() {
           turboMode: turboHoldRef.current,
           speechFinal: event.speechFinal,
         });
+        const instantDispatch =
+          isSimpleGreetingReply(combinedAnswer) ||
+          (turboHoldRef.current && holdMs <= 100);
+
+        if (instantDispatch) {
+          pendingUtteranceRef.current = null;
+          stageADraftedRef.current = false;
+          void triggerNextQuestionStream(combinedAnswer, {
+            stage: "finalize",
+            isPartial: false,
+          });
+          return;
+        }
+
         const skipStageABeforeFastFinalize =
           turboHoldRef.current && holdMs <= 160;
 
