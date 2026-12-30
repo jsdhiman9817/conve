@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { completeWithFailover } from "@/lib/ai/failover";
 import {
   formatClassifiedKnowledge,
   formatProfileSummaryBlock,
@@ -8,7 +8,7 @@ import {
   TRUTHFULNESS_CORE_DIRECTIVE,
 } from "@/lib/knowledge/retriever";
 import {
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedMockSession,
   getCachedProfile,
 } from "@/lib/live/context-cache";
@@ -54,7 +54,7 @@ export async function POST(
 
   let session: MockSession | null;
   let existingTurns;
-  let credential;
+  let candidates;
 
   try {
     const [sessRes, turnsRes, credRes] = await Promise.all([
@@ -65,7 +65,7 @@ export async function POST(
         .eq("session_id", sessionId)
         .eq("user_id", user.id)
         .order("turn_index", { ascending: true }),
-      getCachedAICredential(
+      getCachedAICredentialCandidates(
         supabase,
         user.id,
         parsed.data.provider,
@@ -74,7 +74,7 @@ export async function POST(
     ]);
     session = sessRes;
     existingTurns = turnsRes.data;
-    credential = credRes;
+    candidates = credRes;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "No AI API key configured." },
@@ -105,7 +105,6 @@ export async function POST(
     return NextResponse.json({ error: "Profile not found." }, { status: 404 });
   }
 
-  const adapter = getAIAdapter(credential.provider);
   const nextIdx = turns.length;
   const brief = parseInterviewerBrief(session.scenario_notes || "");
   const isHostMode = brief.interviewMode === "host_interviewer";
@@ -114,7 +113,7 @@ export async function POST(
     const skipSystemPrompt = isHostMode
       ? `You are an AI Interview Copilot assisting the human interviewer${brief.targetCompany ? ` from ${brief.targetCompany}` : ""}.
 The candidate${brief.candidateName ? ` (${brief.candidateName})` : ""} is applying for: ${session.counterpart_role}.
-Generate ONE fresh, crisp, unasked question (1-2 sentences) ready for the human interviewer to ask the candidate right now. Do NOT add prefixes or meta notes.
+Generate ONE crisp, unasked question (1–2 short lines max) ready for the human interviewer to ask right now. No praise or prefixes.
 
 INTERVIEW BRIEF:
 ${session.scenario_notes || "Standard interview."}
@@ -148,21 +147,20 @@ ${turns
   .map((t) => `- ${t.content}`)
   .join("\n")}`;
 
-    const { text: altQuestion } = await adapter.complete({
-      apiKey: credential.apiKey,
-      model: credential.model,
-      baseUrl: credential.baseUrl,
+    const { text: altQuestion } = await completeWithFailover({
+      candidates,
+      userId: user.id,
       messages: [
         { role: "system", content: skipSystemPrompt },
         {
           role: "user",
           content: isHostMode
-            ? "Suggest an alternative unasked interview question for me to ask the candidate."
-            : "Ask a fresh, different interview question.",
+            ? "Suggest an alternative unasked interview question (1-2 short lines max) for me to ask the candidate."
+            : "Ask a fresh, different interview question (1-2 lines max).",
         },
       ],
       temperature: 0.7,
-      maxTokens: 200,
+      maxTokens: 110,
       lowLatency: true,
       timeoutMs: 10_000,
     });
@@ -286,10 +284,9 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
   "next_partner_question": "<1-2 word neutral reaction max (no praise) + ONE crisp follow-up question>"
 }`;
 
-  const { text } = await adapter.complete({
-    apiKey: credential.apiKey,
-    model: credential.model,
-    baseUrl: credential.baseUrl,
+  const { text } = await completeWithFailover({
+    candidates,
+    userId: user.id,
     messages: [
       {
         role: "system",

@@ -365,6 +365,8 @@ export type AnswerReactionStatus =
   | "appreciated"
   | "corrected"
   | "candidate_question"
+  | "repeat"
+  | "greeting"
   | "followup";
 
 export interface CandidateScorecard {
@@ -394,7 +396,7 @@ const SHORT_NEUTRAL_ACK_RE =
 
 /**
  * Replaces unsolicited multi-word flattery openers with a crisp 1-2 word
- * interviewer acknowledgment while preserving factual corrections and Q&A answers.
+ * interviewer acknowledgment while preserving factual corrections, repeat clarifications, and Q&A answers.
  */
 export function condenseInterviewerReaction(
   text: string,
@@ -404,7 +406,8 @@ export function condenseInterviewerReaction(
   if (
     !trimmed ||
     reactionStatus === "candidate_question" ||
-    reactionStatus === "corrected"
+    reactionStatus === "corrected" ||
+    reactionStatus === "repeat"
   ) {
     return trimmed;
   }
@@ -425,9 +428,62 @@ export function condenseInterviewerReaction(
   return trimmed;
 }
 
+export function isSimpleGreetingReply(text: string): boolean {
+  const clean = text.trim();
+  if (!clean || !/[a-z]/i.test(clean)) return false;
+  if (clean.split(/\s+/).length > 14) return false;
+  const remainder = clean
+    .replace(/[.,!?]+/g, " ")
+    .replace(
+      /\b(?:good\s+(?:morning|afternoon|evening)|nice\s+to\s+meet\s+you|pleasure\s+to\s+meet\s+you|glad\s+to\s+be\s+here|how\s+are\s+you|thank\s+you|all\s+good|yes\s+sir|yes\s+ma'?am)\b/gi,
+      ""
+    )
+    .replace(
+      /\b(?:i(?:'?m|\s+am)\s+)?doing\s+(?:good|fine|great|well)\b/gi,
+      ""
+    )
+    .replace(/\bi(?:'?m|\s+am)\s+(?:good|fine|great|well)\b/gi, "")
+    .replace(
+      /\b(?:hi+|hello|hey|namaste|sir|ma'?am|yes|fine|good|great|well|ready|thanks?|and\s+you|too)\b/gi,
+      ""
+    )
+    .trim();
+  return remainder.length === 0;
+}
+
+export function buildAdaptivePlaybookDirective(params: {
+  playbookText?: string;
+  likedQuestions?: string[];
+  skippedQuestions?: string[];
+}): string {
+  const blocks: string[] = [];
+  if (params.playbookText?.trim()) {
+    blocks.push(
+      `LEARNED INTERVIEWER PLAYBOOK FROM PRIOR SESSIONS:\n${params.playbookText.trim().slice(0, 900)}`
+    );
+  }
+  if (params.likedQuestions && params.likedQuestions.length > 0) {
+    blocks.push(
+      `PREFERRED QUESTION EXAMPLES (Interviewer liked this style & depth — match it):\n${params.likedQuestions
+        .slice(-4)
+        .map((q) => `- ${q}`)
+        .join("\n")}`
+    );
+  }
+  if (params.skippedQuestions && params.skippedQuestions.length > 0) {
+    blocks.push(
+      `REJECTED / SKIPPED QUESTIONS (Avoid similar phrasing or shallow angles):\n${params.skippedQuestions
+        .slice(-4)
+        .map((q) => `- ${q}`)
+        .join("\n")}`
+    );
+  }
+  return blocks.join("\n\n");
+}
+
 /**
  * Parses natural streamed interviewer turns containing optional trailing
- * `Status: Appreciated | Corrected | Candidate Question | Follow-up` and `Note: ...` metadata.
+ * `Status: Appreciated | Corrected | Candidate Question | Repeat | Greeting | Follow-up` and `Note: ...` metadata.
  */
 export function parseLiveInterviewerOutput(rawText: string): {
   spokenResponse: string;
@@ -458,6 +514,14 @@ export function parseLiveInterviewerOutput(rawText: string): {
   if (statusMatch && statusMatch.index !== undefined) {
     const rawStatus = (statusMatch[1] || "").trim().toLowerCase();
     if (
+      rawStatus.includes("repeat") ||
+      rawStatus.includes("restate") ||
+      rawStatus.includes("clarify_same")
+    ) {
+      reactionStatus = "repeat";
+    } else if (rawStatus.includes("greet")) {
+      reactionStatus = "greeting";
+    } else if (
       rawStatus.includes("candidate") ||
       rawStatus.includes("asked") ||
       rawStatus.includes("answered")

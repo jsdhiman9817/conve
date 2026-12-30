@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { selectFastDraftModel } from "@/lib/ai/auto-setup";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { streamWithFailover } from "@/lib/ai/failover";
 import {
   buildCommunicationStyleRules,
   formatClassifiedKnowledge,
@@ -8,7 +8,7 @@ import {
 } from "@/lib/knowledge/retriever";
 import {
   buildCompactLiveProfileBlock,
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedProfile,
   matchPrewarmedLiveResponse,
   retrieveFastLiveKnowledge,
@@ -128,13 +128,13 @@ export async function POST(request: Request) {
   const contextStartMs = Date.now();
 
   let profile;
-  let credential;
+  let candidates;
   let retrievedFacts;
 
   try {
-    [profile, credential, retrievedFacts] = await Promise.all([
+    [profile, candidates, retrievedFacts] = await Promise.all([
       getCachedProfile(supabase, user.id, profileId),
-      getCachedAICredential(
+      getCachedAICredentialCandidates(
         supabase,
         user.id,
         provider as AIProviderId | undefined,
@@ -164,6 +164,7 @@ export async function POST(request: Request) {
   }
 
   const contextRetrievalMs = Date.now() - contextStartMs;
+  const credential = candidates[0];
 
   const targetModel = isInstantDraft
     ? selectFastDraftModel(
@@ -265,7 +266,6 @@ ${
             : "COMPLETED QUESTION / STATEMENT:"
         }\n${speakerLabel}: "${utterance.trim()}"\n\nProvide the direct spoken reply now:`;
 
-  const adapter = getAIAdapter(credential.provider);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -317,10 +317,9 @@ ${
           fullText = prewarmedHit.text;
           sendEvent("delta", { text: fullText });
         } else {
-          for await (const chunk of adapter.streamChat({
-            apiKey: credential.apiKey,
-            model: targetModel,
-            baseUrl: credential.baseUrl,
+          for await (const chunk of streamWithFailover({
+            candidates,
+            userId: user.id,
             messages: [
               { role: "system", content: systemPrompt },
               { role: "user", content: userPrompt },
@@ -328,9 +327,10 @@ ${
             temperature: isInstantDraft ? 0.2 : 0.35,
             maxTokens: isInstantDraft ? 65 : 220,
             lowLatency: true,
-            timeoutMs: isInstantDraft ? 6500 : 10_000,
-            maxRetries: isInstantDraft ? 0 : 1,
+            timeoutMs: isInstantDraft ? 6500 : 9000,
+            isFastDraft: isInstantDraft,
             signal: request.signal,
+            onFailover: (info) => sendEvent("failover", info),
             onRetry: (info) => {
               retryCount = info.attempt;
               sendEvent("retry", info);

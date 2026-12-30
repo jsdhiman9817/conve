@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAdaptivePlaybookDirective,
   combineSpokenAnswer,
   composeInterviewerBrief,
   computeInterviewerHoldMs,
   computeInterviewPhase,
   condenseInterviewerReaction,
   getLatestInterviewerQuestion,
+  isSimpleGreetingReply,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
   splitQuestionAndNote,
@@ -204,5 +206,32 @@ describe("AI Voice Interviewer helpers", () => {
     ).toBe(
       "That's a great question! We run weekly mentorship circles for contributors."
     );
+  });
+
+  it("handles repeat, greeting transitions, and adaptive playbook directives", () => {
+    const repeat = parseLiveInterviewerOutput(
+      "Sure — how did you measure retention after launching your community event?\nStatus: Repeat\nNote: Restated same question clearly."
+    );
+    expect(repeat.reactionStatus).toBe("repeat");
+
+    const greeting = parseLiveInterviewerOutput(
+      "Great. To start, tell me a bit about yourself and what you are working on right now.\nStatus: Greeting\nNote: Transitioned from greeting to Q1."
+    );
+    expect(greeting.reactionStatus).toBe("greeting");
+
+    expect(isSimpleGreetingReply("Hi good afternoon, I am doing fine thank you")).toBe(
+      true
+    );
+    expect(
+      isSimpleGreetingReply("I built a distributed cache with Redis and Node.js")
+    ).toBe(false);
+
+    const playbook = buildAdaptivePlaybookDirective({
+      playbookText: "Prefers crisp 1-2 line scenario follow-ups.",
+      likedQuestions: ["What broke first in production and how did you debug it?"],
+      skippedQuestions: ["Tell me your weaknesses."],
+    });
+    expect(playbook).toContain("PREFERRED QUESTION EXAMPLES");
+    expect(playbook).toContain("REJECTED / SKIPPED QUESTIONS");
   });
 });

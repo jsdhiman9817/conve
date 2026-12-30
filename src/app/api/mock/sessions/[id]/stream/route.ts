@@ -1,20 +1,22 @@
 import { z } from "zod";
 import { selectFastDraftModel } from "@/lib/ai/auto-setup";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { streamWithFailover } from "@/lib/ai/failover";
 import {
   formatClassifiedKnowledge,
   TRUTHFULNESS_CORE_DIRECTIVE,
 } from "@/lib/knowledge/retriever";
 import {
   buildCompactLiveProfileBlock,
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedMockSession,
   getCachedProfile,
   retrieveFastLiveKnowledge,
 } from "@/lib/live/context-cache";
 import {
+  buildAdaptivePlaybookDirective,
   ENGLISH_LEVEL_OPTIONS,
   INTERVIEW_PHASES,
+  isSimpleGreetingReply,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
 } from "@/lib/mock/interviewer";
@@ -27,7 +29,10 @@ const streamMockSchema = z.object({
   stage: z.enum(["instant_draft", "finalize"]).default("finalize"),
   isPartial: z.boolean().default(false),
   currentQuestion: z.string().max(1500).optional().default(""),
-  previousQuestions: z.array(z.string().max(500)).max(10).optional().default([]),
+  previousQuestions: z.array(z.string().max(500)).max(12).optional().default([]),
+  likedQuestions: z.array(z.string().max(400)).max(8).optional().default([]),
+  skippedQuestions: z.array(z.string().max(400)).max(8).optional().default([]),
+  hasAskedInterviewQuestion: z.boolean().optional().default(true),
   recentExchanges: z
     .array(
       z.object({
@@ -92,6 +97,9 @@ export async function POST(
     isPartial,
     currentQuestion,
     previousQuestions,
+    likedQuestions,
+    skippedQuestions,
+    hasAskedInterviewQuestion,
     recentExchanges,
     mode,
     englishLevel: requestedEnglishLevel,
@@ -106,12 +114,11 @@ export async function POST(
   const contextStartMs = Date.now();
 
   let session;
-  let credential;
+  let candidates;
   try {
-    // Run session cache lookup and credential resolution concurrently
-    [session, credential] = await Promise.all([
+    [session, candidates] = await Promise.all([
       getCachedMockSession(supabase, user.id, sessionId),
-      getCachedAICredential(
+      getCachedAICredentialCandidates(
         supabase,
         user.id,
         provider as AIProviderId | undefined,
@@ -144,8 +151,8 @@ export async function POST(
       supabase,
       user.id,
       session.profile_id,
-      `${session.counterpart_role} ${brief.roleDescription} ${brief.focusTopics} ${utterance}`,
-      isInstantDraft ? 2 : 4
+      `${session.counterpart_role} ${brief.roleDescription} ${brief.focusTopics} Interviewer Playbook ${utterance}`,
+      isInstantDraft ? 3 : 6
     ),
   ]);
 
@@ -156,9 +163,10 @@ export async function POST(
   }
 
   const contextRetrievalMs = Date.now() - contextStartMs;
+  const primaryCred = candidates[0];
   const targetModel = isInstantDraft
-    ? selectFastDraftModel(credential.provider, credential.model, credential.baseUrl)
-    : credential.model;
+    ? selectFastDraftModel(primaryCred.provider, primaryCred.model, primaryCred.baseUrl)
+    : primaryCred.model;
 
   const isHostMode = brief.interviewMode === "host_interviewer";
   const effectiveEnglish =
@@ -173,6 +181,19 @@ export async function POST(
   const activePhase =
     INTERVIEW_PHASES.find((p) => p.id === phaseId) ?? INTERVIEW_PHASES[1];
 
+  const playbookFact = retrievedFacts.find((f) =>
+    f.title.toLowerCase().includes("interviewer playbook")
+  );
+  const orgFacts = retrievedFacts.filter(
+    (f) => !f.title.toLowerCase().includes("interviewer playbook")
+  );
+
+  const adaptivePlaybookBlock = buildAdaptivePlaybookDirective({
+    playbookText: playbookFact?.content,
+    likedQuestions,
+    skippedQuestions,
+  });
+
   const recentText =
     recentExchanges.length > 0
       ? recentExchanges
@@ -186,77 +207,87 @@ export async function POST(
 
   const alreadyAskedBlock =
     previousQuestions.length > 0
-      ? `ALREADY ASKED (DO NOT REPEAT):\n${previousQuestions.map((q) => `- ${q}`).join("\n")}`
+      ? `ALREADY ASKED (DO NOT REPEAT NEWLY ASKED QUESTIONS):\n${previousQuestions.map((q) => `- ${q}`).join("\n")}`
       : "";
 
-  const conversationRules = `REAL HUMAN CONVERSATION RULES:
+  const isOpeningGreetingTurn =
+    isHostMode && !hasAskedInterviewQuestion && isSimpleGreetingReply(utterance);
+
+  const conversationRules = `REAL HUMAN CORPORATE INTERVIEWER RULES:
 - English Level: ${engMeta.label} — ${engMeta.promptHint}
-- Sound like a real human interviewer on a live call: NEVER flatter, praise, or write complimentary sentences about answers (STRICTLY FORBIDDEN: "That's great!", "Awesome answer!", "Very impressive!", "I love how...", "Great job...", "Thank you for sharing that.").
-- Reply to the answer in ONLY 1-2 neutral words max (e.g. "Got it.", "Okay.", "Makes sense.", "Fair enough.", "Right.", "Understood."${hinglishEnabled ? ' or "Theek hai.", "Samajh gaya."' : ""})—or go straight into the next question—without summarizing or praising what they said.
-- Keep questions short and easy to speak aloud; use a medium-depth scenario question ONLY for crucial role/conflict checks.
-${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, answer/ask in friendly, clear Hinglish (simple everyday English mixed naturally with Hindi) without making mistakes on company facts." : "- Reply in English only."}
-- Classify the response silently at the end using Status:
-  1) If candidate asked YOU/the company a question (about the role, ${brief.targetCompany || profile.organization_name || "the company"}, hours, work, expectations, OR we are in Candidate Q&A): answer their question concisely and transparently using ONLY verified organization/brief facts (state clearly if confirmation from the team is needed; NEVER invent pay/stipends/facts), then ask your next question if appropriate. End with "Status: Candidate Question".
-  2) If they gave a GOOD/SOLID answer: acknowledge with ONLY 1-2 neutral words (like "Got it." or "Makes sense." — NO praise sentences) and immediately ask the next question. End with "Status: Appreciated".
-  3) If they gave an INACCURATE or off-track answer: clarify/correct the point in 1 brief neutral sentence using verified facts, then ask the next question. End with "Status: Corrected".
-  4) Otherwise: acknowledge in 1-2 words max (like "Okay." or "Right.") or go straight to the next question. End with "Status: Follow-up".`;
+- STRICT CONCISE LENGTH: Output ONLY 1–2 short, natural lines (~12–30 words max, fitting 1–3 visual lines max) so the interviewer can speak it naturally without reading a paragraph. Use 2–3 lines ONLY if a real scenario question truly needs brief setup.
+- Sound like a sharp real-world interviewer at a leading company: NEVER flatter or praise answers ("Great job!", "Awesome answer!", "Very impressive!", "I love how..."). Start directly with the follow-up or 1–2 neutral words max ("Got it.", "Okay.", "Makes sense.", "Right."${hinglishEnabled ? ' / "Theek hai."' : ""}).
+${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, reply/ask naturally in clear Hinglish (everyday simple English mixed smoothly with Hindi)." : "- Reply in English only."}
+- SEMANTIC INTENT CLASSIFICATION (CRITICAL — DO NOT RELY ON KEYWORDS, UNDERSTAND THE MEANING):
+  1) REPEAT / CLARIFY REQUEST: If the candidate is indicating in ANY phrasing (English, Hindi, or Hinglish — e.g. didn't understand, couldn't hear, network cut out, asking to say it again, asking what you mean) that they need the CURRENT QUESTION repeated or explained simpler:
+     - DO NOT move to a new topic or new question!
+     - Restate or gently simplify THE EXACT SAME QUESTION in 1–2 crystal-clear short lines.
+     - End with "Status: Repeat" and "Note: Candidate asked to repeat/clarify — same question kept."
+  2) GREETING REPLY BEFORE Q1: If we are still at the opening greeting (no interview question asked yet) and the candidate just returned a greeting ("I'm doing good", "Hello", etc.):
+     - Acknowledge warmly ("Good.") and immediately ask the REAL Opening Question #1 (background + motivation/personal mindset).
+     - End with "Status: Greeting".
+  3) CANDIDATE QUESTION BACK TO COMPANY: If candidate asks YOU/the company a question (about the role, ${brief.targetCompany || profile.organization_name || "the company"}, hours, pay/stipend, culture, OR Candidate Q&A stage):
+     - Answer concisely and truthfully using ONLY confirmed facts (say clearly if team confirmation is needed; never fabricate pay/benefits), then invite further questions or transition cleanly.
+     - End with "Status: Candidate Question".
+  4) GOOD ANSWER -> FUNNEL DEEPER (STAR PROBE): Pick one concrete detail they just mentioned and drill deeper (Why / How / Your exact ownership / Result / Edge case) OR advance logically if topic is well covered. End with "Status: Appreciated".
+  5) INACCURATE CLAIM: Gently clarify in 1 short sentence using verified facts, then ask the next crisp question. End with "Status: Corrected".
+  6) OTHERWISE: Ask 1 crisp, natural follow-up. End with "Status: Follow-up".`;
 
   const systemPrompt = isHostMode
     ? isInstantDraft
       ? [
-          `Real-Time AI Interview Copilot assisting the interviewer${brief.targetCompany ? ` at ${brief.targetCompany}` : ""} for role "${session.counterpart_role}". Never invent company facts.`,
-          `STAGE A PREVIEW (${activePhase.label}): Output ONLY a 1-2 word neutral acknowledgment max (e.g. "Got it." or "Okay.") + 1 short tentative next question (${engMeta.label}). NEVER praise or compliment.${hinglishEnabled ? " Match Hinglish if candidate spoke Hindi/Hinglish." : ""} No Status/Note lines yet.`,
+          `Real-Time AI Interview Copilot assisting interviewer${brief.targetCompany ? ` at ${brief.targetCompany}` : ""} for role "${session.counterpart_role}".`,
+          `STAGE A PREVIEW (${activePhase.label}): First check if the speaker is asking to repeat/clarify the current question (keep exact same question!) or returning a greeting (output Q1 intro!). Otherwise output 1 short sentence (max 25 words, ${engMeta.label}) probing what they are saying right now. NEVER praise or write 4+ lines. No Status/Note lines.`,
+          `CURRENT QUESTION ON SCREEN: "${currentQuestion || "Opening greeting"}"`,
           `ORG CONTEXT:\n${buildCompactLiveProfileBlock(profile)}`,
-          retrievedFacts.length > 0
-            ? `FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
-            : "",
         ]
           .filter(Boolean)
           .join("\n\n")
       : [
-          `You are a Real-Time AI Interview Copilot assisting the interviewer${
+          `You are a Real-Time AI Interview Copilot helping a real interviewer${
             brief.targetCompany ? ` at ${brief.targetCompany}` : ""
-          }.`,
+          } run a realistic corporate interview.`,
           `MANDATORY APPLIED ROLE (HIGHEST PRIORITY):
-- You are strictly interviewing this candidate for the role of: "${session.counterpart_role}".
-- Research & generate questions strictly tailored to "${session.counterpart_role}"—whether technical, marketing, design, operations, management, or any custom role. NEVER default to an unrelated role!
+- Candidate is strictly interviewing for: "${session.counterpart_role}".
 ${brief.roleDescription ? `- Role Description & Expectations: ${brief.roleDescription}` : ""}
-${brief.personalFocus ? `- Personal & Mindset Background to Explore (college, work habits, mindset): ${brief.personalFocus}` : ""}
+${brief.personalFocus ? `- Personal & Mindset Background to Explore Early: ${brief.personalFocus}` : ""}
 ${brief.focusTopics ? `- Must-Cover Topics / Skills: ${brief.focusTopics}` : ""}
 ${brief.candidateName ? `- Candidate Name: ${brief.candidateName}` : ""}`,
-          `CURRENT INTERVIEW PHASE & PACING:
+          `INTERVIEW PHASE & TIMING:
 - Phase: ${activePhase.label} — ${activePhase.guidance}
-${remainingMinutes !== undefined ? `- Remaining Time: ~${Math.max(1, Math.round(remainingMinutes))} mins (out of ${brief.durationMinutes} mins total). Pace questions cleanly so this stage wraps within time.` : ""}`,
+${isOpeningGreetingTurn ? "- NOTE: Candidate just returned your opening greeting. Transition smoothly into Opening Interview Question #1 (covering introduction + personal/mindset background)." : ""}
+${remainingMinutes !== undefined ? `- Remaining Time: ~${Math.max(1, Math.round(remainingMinutes))} mins (of ${brief.durationMinutes} mins total).` : ""}`,
+          adaptivePlaybookBlock,
           TRUTHFULNESS_CORE_DIRECTIVE,
           conversationRules,
           mode === "easy_english"
             ? `STAGE B — EASY ENGLISH REWRITE:
-- Keep any reaction to 1-2 neutral words max (e.g. "Got it.") and simplify the question into VERY SIMPLE, short everyday words so it is effortless to read and speak. No praise sentences.
+- Keep 0–2 neutral words max (no praise) and simplify the current question into VERY SIMPLE, short everyday words (1–2 lines max).
 - End with trailing lines:
-Status: <Appreciated | Corrected | Candidate Question | Follow-up>
+Status: <Appreciated | Corrected | Candidate Question | Repeat | Greeting | Follow-up>
 Note: <1-line summary>`
-            : `STAGE B — STREAM SPOKEN RESPONSE + NEXT QUESTION:
-- Stream ONLY the exact spoken words the interviewer should say next: 1-2 neutral words max (e.g. "Got it.", "Okay.", "Makes sense." — NEVER flatter or praise) + ONE crisp follow-up question aligned with ${activePhase.label} and "${session.counterpart_role}" (unless briefly clarifying a factual mistake or answering a candidate question). NO speaker prefix.
+            : `STAGE B — STREAM CONCISE INTERVIEWER LINE:
+- Output ONLY the exact crisp words (1–2 short sentences max, 1–3 visual lines) the interviewer says next. NO speaker prefix.
 - End with trailing lines:
-Status: <Appreciated | Corrected | Candidate Question | Follow-up>
-Note: <concise 1-sentence assessment of candidate's answer or question>
-${mode === "regenerate" ? "- Pick a fresh question angle different from your previous one." : ""}`,
-          `HIRING ORGANIZATION CONTEXT (for answering candidate questions & org alignment):\n${buildCompactLiveProfileBlock(profile)}`,
-          retrievedFacts.length > 0
-            ? `VERIFIED KNOWLEDGE FACTS:\n${formatClassifiedKnowledge(retrievedFacts)}`
+Status: <Appreciated | Corrected | Candidate Question | Repeat | Greeting | Follow-up>
+Note: <1-line concise interviewer signal>
+${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle compared to your previous suggestion." : ""}`,
+          `ORGANIZATION CONTEXT:\n${buildCompactLiveProfileBlock(profile)}`,
+          orgFacts.length > 0
+            ? `VERIFIED KNOWLEDGE FACTS:\n${formatClassifiedKnowledge(orgFacts)}`
             : "",
           ...(mode === "easy_english" ? [] : [alreadyAskedBlock]),
         ]
           .filter(Boolean)
           .join("\n\n")
     : [
-        `You are acting as a real, grounded ${session.counterpart_role} having a natural interview conversation.`,
+        `You are acting as a real, grounded ${session.counterpart_role} interviewing the user.`,
         conversationRules,
         isInstantDraft
-          ? `Output ONLY a 1-2 word neutral acknowledgment ("Got it." / "Okay.") + tentative follow-up question in ${engMeta.label}. NEVER praise.`
+          ? `Output ONLY a crisp 1-sentence follow-up question in ${engMeta.label} (no praise, no Status/Note).`
           : mode === "easy_english"
-            ? `Keep any reaction to 1-2 words max (no praise) and simplify the question into VERY SIMPLE everyday English. End with Status: and Note: lines.`
-            : `Acknowledge in ONLY 1-2 neutral words max (like "Got it.", "Okay.", "Makes sense." — NEVER praise or compliment) + ONE crisp next follow-up question (unless briefly clarifying an inaccuracy). End with Status: and Note: lines.`,
+            ? `Simplify into VERY SIMPLE everyday English (1-2 lines max). End with Status: and Note: lines.`
+            : `Acknowledge in 1-2 neutral words max + ONE crisp follow-up question (1-2 lines max). End with Status: and Note: lines.`,
         `PROFILE:\n${buildCompactLiveProfileBlock(profile)}`,
         `BRIEF:\n${session.scenario_notes || "Standard practice."}`,
         ...(isInstantDraft || mode === "easy_english" ? [] : [alreadyAskedBlock]),
@@ -266,18 +297,17 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
 
   const userPrompt =
     mode === "easy_english"
-      ? `CURRENT SPOKEN TEXT ON SCREEN:\n"${currentQuestion || utterance.trim()}"\n\nRewrite into very simple, short, everyday English:`
+      ? `CURRENT SPOKEN TEXT ON SCREEN:\n"${currentQuestion || utterance.trim()}"\n\nRewrite into 1-2 very short, simple, everyday English sentences:`
       : isHostMode
-        ? `CURRENT QUESTION ASKED:\n"${currentQuestion || "Opening question"}"\n\nRECENT EXCHANGES:\n${recentText}\n\n${
+        ? `CURRENT QUESTION ASKED:\n"${currentQuestion || "Opening greeting"}"\n\nRECENT EXCHANGES:\n${recentText}\n\n${
             isPartial ? "CANDIDATE CURRENTLY SPEAKING:" : "CANDIDATE JUST SAID:"
           }\n"${utterance.trim()}"\n\n${
             isInstantDraft
-              ? `Stream fast tentative next question for ${session.counterpart_role}:`
-              : `Stream the interviewer's natural response + next ${activePhase.label} question now:`
+              ? `Stream fast short preview for ${session.counterpart_role}:`
+              : `Stream the crisp interviewer line (or repeat clarification if requested) now:`
           }`
-        : `QUESTION ASKED:\n"${currentQuestion}"\n\nRECENT EXCHANGES:\n${recentText}\n\nUSER ANSWER:\n"${utterance.trim()}"\n\nStream the next follow-up question:`;
+        : `QUESTION ASKED:\n"${currentQuestion}"\n\nRECENT EXCHANGES:\n${recentText}\n\nUSER ANSWER:\n"${utterance.trim()}"\n\nStream the next concise follow-up question:`;
 
-  const adapter = getAIAdapter(credential.provider);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -295,6 +325,7 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
       sendEvent("meta", {
         stage,
         modelUsed: targetModel,
+        providerUsed: primaryCred.provider,
         contextRetrievalMs,
         phaseId: activePhase.id,
         isPartial,
@@ -303,32 +334,40 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
       let fullText = "";
       let firstTokenMs: number | null = null;
       let retryCount = 0;
+      let activeProvider = primaryCred.provider;
 
       try {
-        for await (const chunk of adapter.streamChat({
-          apiKey: credential.apiKey,
-          model: targetModel,
-          baseUrl: credential.baseUrl,
+        for await (const chunk of streamWithFailover({
+          candidates,
+          userId: user.id,
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
           temperature: isInstantDraft ? 0.2 : 0.4,
-          maxTokens: isInstantDraft ? 55 : 175,
+          maxTokens: isInstantDraft ? 55 : 135,
           lowLatency: true,
-          timeoutMs: isInstantDraft ? 6500 : 10_000,
-          maxRetries: isInstantDraft ? 0 : 1,
+          timeoutMs: isInstantDraft ? 5500 : 8500,
+          isFastDraft: isInstantDraft,
           signal: request.signal,
+          onFailover: (info) => {
+            activeProvider = info.toProvider as AIProviderId;
+            sendEvent("failover", info);
+          },
           onRetry: (info) => {
             retryCount = info.attempt;
             sendEvent("retry", info);
           },
         })) {
+          if (chunk.credentialUsed) {
+            activeProvider = chunk.credentialUsed.provider;
+          }
           if (chunk.type === "delta" && chunk.text) {
             if (firstTokenMs === null) {
               firstTokenMs = Date.now() - requestStartMs;
               sendEvent("telemetry", {
                 stage,
+                providerUsed: activeProvider,
                 aiTtftMs: firstTokenMs,
                 contextRetrievalMs,
                 retryCount,
@@ -348,39 +387,51 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
           assessmentNote,
         } = parseLiveInterviewerOutput(fullText);
 
+        const isRepeatLock = reactionStatus === "repeat";
+        const isGreetingTransition =
+          reactionStatus === "greeting" || isOpeningGreetingTurn;
+
         const baseTurnTimestamp = new Date().toISOString();
-        const optimisticUserTurn =
-          !isPartial && stage === "finalize" && mode === "next_question"
-            ? {
-                id: crypto.randomUUID(),
-                session_id: sessionId,
-                turn_index: recentExchanges.length,
-                speaker: "user" as const,
-                content: utterance.trim(),
-                feedback: assessmentNote
-                  ? {
-                      scores: {
-                        relevance: 8,
-                        clarity: 8,
-                        grammar: 8,
-                        accuracy: 8,
-                        professionalism: 8,
-                        structure: 8,
-                      },
-                      corrected_answer: utterance.trim(),
-                      natural_version: nextQuestion,
-                      simple_english_version: assessmentNote,
-                      explanation: assessmentNote,
-                      suggested_followups: [],
-                    }
-                  : null,
-                promoted_to_knowledge: false,
-                created_at: baseTurnTimestamp,
-              }
-            : null;
+        // Repeat requests keep the exact same Q# without logging a fake answer turn;
+        // Greeting transitions smoothly persist Q1 without grading "I'm fine" as a real answer.
+        const shouldPersistUserAnswer =
+          !isPartial &&
+          stage === "finalize" &&
+          mode === "next_question" &&
+          !isRepeatLock &&
+          !isGreetingTransition;
+
+        const optimisticUserTurn = shouldPersistUserAnswer
+          ? {
+              id: crypto.randomUUID(),
+              session_id: sessionId,
+              turn_index: recentExchanges.length,
+              speaker: "user" as const,
+              content: utterance.trim(),
+              feedback: assessmentNote
+                ? {
+                    scores: {
+                      relevance: 8,
+                      clarity: 8,
+                      grammar: 8,
+                      accuracy: 8,
+                      professionalism: 8,
+                      structure: 8,
+                    },
+                    corrected_answer: utterance.trim(),
+                    natural_version: nextQuestion,
+                    simple_english_version: assessmentNote,
+                    explanation: assessmentNote,
+                    suggested_followups: [],
+                  }
+                : null,
+              promoted_to_knowledge: false,
+              created_at: baseTurnTimestamp,
+            }
+          : null;
 
         const optimisticPartnerTurn =
-          !isPartial && stage === "finalize" && nextQuestion
+          !isPartial && stage === "finalize" && nextQuestion && !isRepeatLock
             ? {
                 id: crypto.randomUUID(),
                 session_id: sessionId,
@@ -393,22 +444,26 @@ ${mode === "regenerate" ? "- Pick a fresh question angle different from your pre
               }
             : null;
 
-        // Flush `done` IMMEDIATELY to UI before awaiting DB persistence so turn latency drops by ~100-250ms
         sendEvent("done", {
           stage,
           nextQuestion,
-          reactionStatus,
+          reactionStatus: isRepeatLock
+            ? "repeat"
+            : isGreetingTransition
+              ? "greeting"
+              : reactionStatus,
           assessmentNote,
+          repeatLocked: isRepeatLock,
           userTurn: optimisticUserTurn,
           partnerTurn: optimisticPartnerTurn,
+          providerUsed: activeProvider,
           aiTtftMs: firstTokenMs ?? totalMs,
           endToEndMs: totalMs,
           contextRetrievalMs,
           retryCount,
         });
 
-        // Persist finalized turns after flushing `done` to the browser
-        if (!isPartial && stage === "finalize" && nextQuestion) {
+        if (!isPartial && stage === "finalize" && nextQuestion && !isRepeatLock) {
           const { count } = await supabase
             .from("mock_turns")
             .select("id", { count: "exact", head: true })

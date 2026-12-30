@@ -8,6 +8,7 @@ import type {
 } from "@/lib/services/api-config";
 import {
   resolveAICredential,
+  resolveAICredentialCandidates,
   resolveEmbeddingCredential,
   resolveSTTCredential,
 } from "@/lib/services/api-config";
@@ -44,6 +45,9 @@ const KNOWLEDGE_TTL_MS = 300_000;
 
 const profileCache = new Map<string, CachedEntry<AIProfile>>();
 const credentialCache = new Map<string, CachedEntry<ResolvedAICredential>>();
+const credentialListCache = new Map<string, CachedEntry<ResolvedAICredential[]>>();
+const providerCooldownMap = new Map<string, number>();
+const CREDENTIAL_COOLDOWN_MS = 60_000;
 const sttCredentialCache = new Map<string, CachedEntry<ResolvedSTTCredential>>();
 const embeddingCredentialCache = new Map<
   string,
@@ -99,6 +103,12 @@ export function invalidateProfileCaches(userId: string, profileId?: string) {
 export function invalidateCredentialCache(userId: string) {
   for (const k of credentialCache.keys()) {
     if (k.startsWith(`${userId}:`)) credentialCache.delete(k);
+  }
+  for (const k of credentialListCache.keys()) {
+    if (k.startsWith(`${userId}:`)) credentialListCache.delete(k);
+  }
+  for (const k of providerCooldownMap.keys()) {
+    if (k.startsWith(`${userId}:`)) providerCooldownMap.delete(k);
   }
   for (const k of sttCredentialCache.keys()) {
     if (k.startsWith(`${userId}:`)) sttCredentialCache.delete(k);
@@ -178,6 +188,75 @@ export async function getCachedAICredential(
     expiresAt: Date.now() + CREDENTIAL_TTL_MS,
   });
   return resolved;
+}
+
+function cooldownKey(
+  userId: string,
+  provider: string,
+  baseUrl?: string | null
+): string {
+  return `${userId}:${provider}:${baseUrl || "default"}`;
+}
+
+export function markCredentialCooldown(
+  userId: string,
+  provider: string,
+  baseUrl?: string | null,
+  durationMs = CREDENTIAL_COOLDOWN_MS
+) {
+  providerCooldownMap.set(
+    cooldownKey(userId, provider, baseUrl),
+    Date.now() + durationMs
+  );
+}
+
+export function clearCredentialCooldown(
+  userId: string,
+  provider: string,
+  baseUrl?: string | null
+) {
+  providerCooldownMap.delete(cooldownKey(userId, provider, baseUrl));
+}
+
+export function getHealthyOrderedCredentials(
+  userId: string,
+  candidates: ResolvedAICredential[]
+): ResolvedAICredential[] {
+  const now = Date.now();
+  const healthy: ResolvedAICredential[] = [];
+  const cooling: ResolvedAICredential[] = [];
+
+  for (const c of candidates) {
+    const exp = providerCooldownMap.get(cooldownKey(userId, c.provider, c.baseUrl));
+    if (exp && exp > now) {
+      cooling.push(c);
+    } else {
+      if (exp) providerCooldownMap.delete(cooldownKey(userId, c.provider, c.baseUrl));
+      healthy.push(c);
+    }
+  }
+
+  return [...healthy, ...cooling];
+}
+
+export async function getCachedAICredentialCandidates(
+  supabase: SupabaseClient,
+  userId: string,
+  provider?: AIProviderId | null,
+  model?: string | null
+): Promise<ResolvedAICredential[]> {
+  const cacheKey = `${userId}:${provider || "auto"}:${model || "default"}`;
+  let list = getFresh(credentialListCache, cacheKey);
+
+  if (!list) {
+    list = await resolveAICredentialCandidates(supabase, userId, provider, model);
+    credentialListCache.set(cacheKey, {
+      value: list,
+      expiresAt: Date.now() + CREDENTIAL_TTL_MS,
+    });
+  }
+
+  return getHealthyOrderedCredentials(userId, list);
 }
 
 export async function getCachedSTTCredential(

@@ -176,6 +176,7 @@ export default function LiveRoomPage() {
     Array<Pick<RetrievedKnowledge, "source_id" | "title" | "classification" | "source_kind">>
   >([]);
   const [latency, setLatency] = useState<LatencyMetrics>({});
+  const [failoverNotice, setFailoverNotice] = useState<string | null>(null);
   const [memoryState, setMemoryState] = useState<SessionMemoryState>(
     createInitialSessionMemory()
   );
@@ -229,7 +230,7 @@ export default function LiveRoomPage() {
   const turboHoldRef = useRef(true);
   const lastSpeechEnergyAtRef = useRef(0);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
-  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
 
   const updateAudioMeterDom = useCallback((lvl: number) => {
     if (audioBarRef.current) {
@@ -361,12 +362,13 @@ export default function LiveRoomPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionActive]);
 
-  // Auto-scroll transcript without layout-janking smooth animation on rapid partials
+  // Auto-scroll only inside the transcript container so outer page / controls never jump
   useEffect(() => {
     if (settings?.auto_scroll_transcript !== false) {
-      transcriptEndRef.current?.scrollIntoView({
-        behavior: partialText ? "auto" : "smooth",
-      });
+      const container = transcriptScrollRef.current;
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+      }
     }
   }, [turns, partialText, settings?.auto_scroll_transcript]);
 
@@ -484,6 +486,19 @@ export default function LiveRoomPage() {
                     ...prev,
                     contextRetrievalMs: payload.contextRetrievalMs,
                   }));
+                }
+              } else if (event === "failover") {
+                const payload = data as {
+                  fromProvider?: string;
+                  toProvider?: string;
+                  reason?: string;
+                };
+                if (payload.fromProvider && payload.toProvider) {
+                  setFailoverNotice(
+                    `Auto-switched ${payload.fromProvider} → ${payload.toProvider}${
+                      payload.reason ? ` (${payload.reason})` : ""
+                    }`
+                  );
                 }
               } else if (event === "retry") {
                 const payload = data as { attempt?: number };
@@ -1912,6 +1927,12 @@ export default function LiveRoomPage() {
                   </div>
                 </div>
 
+                {failoverNotice && (
+                  <p className="rounded-md border border-[var(--warning-border)] bg-[var(--warning-muted)] px-2.5 py-1 text-[11px] font-medium text-[var(--warning)]">
+                    {failoverNotice}
+                  </p>
+                )}
+
                 {latency.contextRetrievalMs !== undefined && (
                   <p className="text-xs text-[var(--text-muted)]">
                     Context lookup:{" "}
@@ -1967,7 +1988,10 @@ export default function LiveRoomPage() {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
+              <div
+                ref={transcriptScrollRef}
+                className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4"
+              >
                 {turns.length === 0 && !partialText && (
                   <div className="py-12 text-center text-xs text-[var(--text-muted)]">
                     {sessionActive
@@ -2002,8 +2026,6 @@ export default function LiveRoomPage() {
                     </p>
                   </div>
                 )}
-
-                <div ref={transcriptEndRef} />
               </div>
             </div>
 

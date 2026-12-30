@@ -13,10 +13,12 @@ import {
   Mic,
   Pause,
   Play,
+  Pencil,
   RefreshCw,
   Send,
   SkipForward,
   Square,
+  ThumbsUp,
   Trash2,
   UserCheck,
   Volume2,
@@ -159,6 +161,13 @@ export default function MockMeetingsPage() {
   const [starting, setStarting] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failoverBanner, setFailoverBanner] = useState<string | null>(null);
+  const [repeatLocked, setRepeatLocked] = useState(false);
+  const [likedQuestions, setLikedQuestions] = useState<string[]>([]);
+  const [skippedQuestions, setSkippedQuestions] = useState<string[]>([]);
+  const [customQuestions, setCustomQuestions] = useState<string[]>([]);
+  const [editingCustomQ, setEditingCustomQ] = useState(false);
+  const [customQDraft, setCustomQDraft] = useState("");
 
   // Refs for low-latency event handling without stale closures
   const speechClientRef = useRef<SpeechRecognitionClient | null>(null);
@@ -168,7 +177,7 @@ export default function MockMeetingsPage() {
   const draftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ttsCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
 
   const activeSessionRef = useRef<MockSession | null>(null);
   const turnsRef = useRef<MockTurn[]>([]);
@@ -178,6 +187,9 @@ export default function MockMeetingsPage() {
   const turboHoldRef = useRef(true);
   const ttsActiveRef = useRef(false);
   const autoSpeakRef = useRef(false);
+  const likedQuestionsRef = useRef<string[]>([]);
+  const skippedQuestionsRef = useRef<string[]>([]);
+  const customQuestionsRef = useRef<string[]>([]);
   const stageADraftedRef = useRef(false);
   const lastDraftInputRef = useRef("");
   const activeDraftInputRef = useRef("");
@@ -192,6 +204,9 @@ export default function MockMeetingsPage() {
   pausedRef.current = paused;
   turboHoldRef.current = turboHoldMode;
   autoSpeakRef.current = autoSpeakQuestion;
+  likedQuestionsRef.current = likedQuestions;
+  skippedQuestionsRef.current = skippedQuestions;
+  customQuestionsRef.current = customQuestions;
 
   const activeBrief = useMemo(
     () => parseInterviewerBrief(activeSession?.scenario_notes || ""),
@@ -204,6 +219,21 @@ export default function MockMeetingsPage() {
     () => getLatestInterviewerQuestion(turns),
     [turns]
   );
+
+  const partnerTurnsCount = useMemo(
+    () => turns.filter((t) => t.speaker === "partner").length,
+    [turns]
+  );
+
+  const isInitialGreeting =
+    activeIsHostMode &&
+    partnerTurnsCount === 1 &&
+    turns.length === 1 &&
+    !streamingFinalQuestion;
+
+  const displayQuestionNumber = activeIsHostMode
+    ? Math.max(1, questionNumber - 1)
+    : questionNumber || 1;
 
   const candidateTurnsCount = useMemo(
     () => turns.filter((t) => t.speaker === "user").length,
@@ -325,11 +355,12 @@ export default function MockMeetingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening]);
 
-  // Instant auto-scroll on partial transcript updates, smooth on finalized turns
+  // Scroll ONLY the transcript panel container so outer page and top phase buttons never jump
   useEffect(() => {
-    transcriptEndRef.current?.scrollIntoView({
-      behavior: partialText || liveBufferText ? "auto" : "smooth",
-    });
+    const container = transcriptScrollRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
   }, [turns, partialText, liveBufferText]);
 
   useEffect(() => {
@@ -411,6 +442,13 @@ export default function MockMeetingsPage() {
       setManualPhaseOverride(null);
       setScorecard(null);
       setStreamPhase("idle");
+      setRepeatLocked(false);
+      setFailoverBanner(null);
+      setEditingCustomQ(false);
+      setCustomQDraft("");
+      setLikedQuestions([]);
+      setSkippedQuestions([]);
+      setCustomQuestions([]);
 
       const res = await fetch(`/api/mock/sessions/${sessionId}`);
       const data = (await res.json()) as {
@@ -464,6 +502,28 @@ export default function MockMeetingsPage() {
     void loadSessions();
   }, [loadSessions]);
 
+  const syncPlaybookLearning = useCallback(
+    async (
+      sessionId: string,
+      payload: {
+        likedQuestions?: string[];
+        skippedQuestions?: string[];
+        customQuestions?: string[];
+      }
+    ) => {
+      try {
+        await fetch(`/api/mock/sessions/${sessionId}/learn`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch {
+        // Non-blocking background preference persistence
+      }
+    },
+    []
+  );
+
   // Low-latency SSE stream for next question (Stage A preview -> Stage B finalize)
   const triggerNextQuestionStream = useCallback(
     async (
@@ -500,6 +560,11 @@ export default function MockMeetingsPage() {
       const currentPartnerTurns = turnsRef.current.filter(
         (t) => t.speaker === "partner"
       );
+      const sessionBrief = parseInterviewerBrief(session.scenario_notes || "");
+      const hasAskedInterviewQuestion =
+        sessionBrief.interviewMode === "host_interviewer"
+          ? currentPartnerTurns.length > 1
+          : currentPartnerTurns.length > 0;
       const currentQ =
         currentPartnerTurns[currentPartnerTurns.length - 1]?.content || "";
       const previousQs = currentPartnerTurns.slice(-6).map((t) => t.content);
@@ -525,6 +590,9 @@ export default function MockMeetingsPage() {
             phaseId: effectivePhaseRef.current,
             remainingMinutes: remainingMinutesRef.current,
             allowHinglish,
+            likedQuestions: likedQuestionsRef.current,
+            skippedQuestions: skippedQuestionsRef.current,
+            hasAskedInterviewQuestion,
           },
           {
             onEvent: (eventName, payload) => {
@@ -535,12 +603,24 @@ export default function MockMeetingsPage() {
                 nextQuestion?: string;
                 reactionStatus?: AnswerReactionStatus;
                 assessmentNote?: string;
+                repeatLocked?: boolean;
+                fromProvider?: string;
+                toProvider?: string;
+                reason?: string;
                 userTurn?: MockTurn | null;
                 partnerTurn?: MockTurn | null;
                 error?: string;
               };
 
-              if (eventName === "telemetry" && data.aiTtftMs !== undefined) {
+              if (eventName === "failover") {
+                setFailoverBanner(
+                  data.fromProvider && data.toProvider
+                    ? `Auto-switched ${data.fromProvider} → ${data.toProvider} (${
+                        data.reason || "rate limit"
+                      })`
+                    : "Automatically switched to backup AI provider."
+                );
+              } else if (eventName === "telemetry" && data.aiTtftMs !== undefined) {
                 setStreamTtftMs(data.aiTtftMs);
               } else if (eventName === "delta" && data.text) {
                 accumulated += data.text;
@@ -577,21 +657,37 @@ export default function MockMeetingsPage() {
                     setLatestSignalNote(finalNote);
                   }
 
-                  setTurns((prev) => {
-                    const next = [...prev];
-                    if (data.userTurn) next.push(data.userTurn);
-                    if (data.partnerTurn) next.push(data.partnerTurn);
-                    return next;
-                  });
+                  if (data.repeatLocked) {
+                    setRepeatLocked(true);
+                    setPreviewQuestion("");
+                    if (finalQ) {
+                      setStreamingFinalQuestion(finalQ);
+                    }
+                    setLiveBufferText("");
+                    setPartialText("");
+                    setStreamPhase("ready");
 
-                  setPreviewQuestion("");
-                  setStreamingFinalQuestion("");
-                  setLiveBufferText("");
-                  setPartialText("");
-                  setStreamPhase("ready");
+                    if (autoSpeakRef.current && (finalQ || currentQ)) {
+                      speakQuestionText(finalQ || currentQ);
+                    }
+                  } else {
+                    setRepeatLocked(false);
+                    setTurns((prev) => {
+                      const next = [...prev];
+                      if (data.userTurn) next.push(data.userTurn);
+                      if (data.partnerTurn) next.push(data.partnerTurn);
+                      return next;
+                    });
 
-                  if (autoSpeakRef.current && finalQ) {
-                    speakQuestionText(finalQ);
+                    setPreviewQuestion("");
+                    setStreamingFinalQuestion("");
+                    setLiveBufferText("");
+                    setPartialText("");
+                    setStreamPhase("ready");
+
+                    if (autoSpeakRef.current && finalQ) {
+                      speakQuestionText(finalQ);
+                    }
                   }
                 }
               } else if (eventName === "error" && data.error) {
@@ -861,8 +957,15 @@ export default function MockMeetingsPage() {
 
     setStarting(true);
     setError(null);
+    setFailoverBanner(null);
+    setRepeatLocked(false);
     setScorecard(null);
     setManualPhaseOverride(null);
+    setLikedQuestions([]);
+    setSkippedQuestions([]);
+    setCustomQuestions([]);
+    setEditingCustomQ(false);
+    setCustomQDraft("");
     await stopListening();
 
     try {
@@ -944,7 +1047,20 @@ export default function MockMeetingsPage() {
     if (!activeSession || skipping) return;
     setSkipping(true);
     setError(null);
+    setRepeatLocked(false);
+    setEditingCustomQ(false);
     stopSpeakingQuestion();
+
+    const skippedQ = streamingFinalQuestion || questionTurn?.content || "";
+    const nextSkipped = skippedQ
+      ? Array.from(new Set([...skippedQuestionsRef.current, skippedQ])).slice(-8)
+      : skippedQuestionsRef.current;
+    if (skippedQ) {
+      setSkippedQuestions(nextSkipped);
+      void syncPlaybookLearning(activeSession.id, {
+        skippedQuestions: nextSkipped,
+      });
+    }
 
     try {
       const res = await fetch(`/api/mock/sessions/${activeSession.id}/respond`, {
@@ -978,11 +1094,63 @@ export default function MockMeetingsPage() {
     }
   };
 
+  const handleToggleLikeQuestion = () => {
+    const q = (streamingFinalQuestion || questionTurn?.content || "").trim();
+    if (!activeSession || !q) return;
+    const exists = likedQuestionsRef.current.includes(q);
+    const nextLiked = exists
+      ? likedQuestionsRef.current.filter((item) => item !== q)
+      : [...likedQuestionsRef.current, q].slice(-8);
+    setLikedQuestions(nextLiked);
+    void syncPlaybookLearning(activeSession.id, {
+      likedQuestions: nextLiked,
+    });
+  };
+
+  const handleSaveCustomQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = customQDraft.trim();
+    if (!activeSession || !cleaned) return;
+    const nextCustom = Array.from(
+      new Set([...customQuestionsRef.current, cleaned])
+    ).slice(-6);
+    setCustomQuestions(nextCustom);
+    setRepeatLocked(false);
+    setEditingCustomQ(false);
+    setCustomQDraft("");
+    setStreamingFinalQuestion(cleaned);
+    setTurns((prev) => {
+      const idx = [...prev]
+        .reverse()
+        .findIndex((t) => t.speaker === "partner");
+      if (idx === -1) return prev;
+      const targetIndex = prev.length - 1 - idx;
+      return prev.map((t, i) =>
+        i === targetIndex ? { ...t, content: cleaned } : t
+      );
+    });
+    void syncPlaybookLearning(activeSession.id, {
+      customQuestions: nextCustom,
+    });
+  };
+
   const handleGenerateScorecard = async () => {
     if (!activeSession || evaluating) return;
     setEvaluating(true);
     setError(null);
     await stopListening();
+
+    if (
+      likedQuestionsRef.current.length > 0 ||
+      skippedQuestionsRef.current.length > 0 ||
+      customQuestionsRef.current.length > 0
+    ) {
+      void syncPlaybookLearning(activeSession.id, {
+        likedQuestions: likedQuestionsRef.current,
+        skippedQuestions: skippedQuestionsRef.current,
+        customQuestions: customQuestionsRef.current,
+      });
+    }
 
     try {
       const res = await fetch(
@@ -1097,6 +1265,18 @@ export default function MockMeetingsPage() {
       />
 
       {error && <ErrorBanner message={error} />}
+      {failoverBanner && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-muted)] px-3 py-2 text-xs font-medium text-[var(--warning)]">
+          <span>{failoverBanner}</span>
+          <button
+            type="button"
+            onClick={() => setFailoverBanner(null)}
+            className="underline hover:opacity-80"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {!selectedProfileId && !loading ? (
         <EmptyState
@@ -1666,7 +1846,10 @@ export default function MockMeetingsPage() {
                       )}
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4">
+                    <div
+                      ref={transcriptScrollRef}
+                      className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-4"
+                    >
                       {turns.map((turn) => (
                         <div
                           key={turn.id}
@@ -1716,7 +1899,6 @@ export default function MockMeetingsPage() {
                           {partialText}
                         </div>
                       )}
-                      <div ref={transcriptEndRef} />
                     </div>
 
                     <form
@@ -1759,9 +1941,11 @@ export default function MockMeetingsPage() {
                           aria-hidden="true"
                         />
                         <span className="text-xs font-medium tabular-nums">
-                          {activeIsHostMode
-                            ? `Ask candidate · Question #${questionNumber || 1}`
-                            : `Question #${questionNumber || 1}`}
+                          {isInitialGreeting
+                            ? "Opening greeting · Welcome candidate"
+                            : activeIsHostMode
+                              ? `Ask candidate · Question #${displayQuestionNumber}`
+                              : `Question #${displayQuestionNumber}`}
                         </span>
                         {streamTtftMs !== null && (
                           <span
@@ -1843,29 +2027,39 @@ export default function MockMeetingsPage() {
                       <div className="rounded-lg border border-border-strong bg-surface-3 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-medium text-[var(--accent-text)]">
-                            {activeIsHostMode
-                              ? "Reaction and question to ask"
-                              : "Current question"}
+                            {isInitialGreeting
+                              ? "Opening greeting"
+                              : activeIsHostMode
+                                ? "Reaction and question to ask"
+                                : "Current question"}
                           </p>
-                          {turns.some((t) => t.speaker === "user") && (
+                          {(turns.some((t) => t.speaker === "user") || repeatLocked) && (
                             <span
                               className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                                reactionStatus === "candidate_question"
-                                  ? "bg-[var(--info-muted)] text-[var(--info)]"
-                                  : reactionStatus === "appreciated"
+                                reactionStatus === "repeat" || repeatLocked
+                                  ? "bg-[var(--warning-muted)] text-[var(--warning)]"
+                                  : reactionStatus === "greeting"
                                     ? "bg-[var(--positive-muted)] text-[var(--positive)]"
-                                    : reactionStatus === "corrected"
-                                      ? "bg-[var(--warning-muted)] text-[var(--warning)]"
-                                      : "bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                                    : reactionStatus === "candidate_question"
+                                      ? "bg-[var(--info-muted)] text-[var(--info)]"
+                                      : reactionStatus === "appreciated"
+                                        ? "bg-[var(--positive-muted)] text-[var(--positive)]"
+                                        : reactionStatus === "corrected"
+                                          ? "bg-[var(--warning-muted)] text-[var(--warning)]"
+                                          : "bg-[var(--accent-muted)] text-[var(--accent-text)]"
                               }`}
                             >
-                              {reactionStatus === "candidate_question"
-                                ? "Answering candidate question"
-                                : reactionStatus === "appreciated"
-                                  ? "Good answer"
-                                  : reactionStatus === "corrected"
-                                    ? "Clarified"
-                                    : "Follow-up probe"}
+                              {reactionStatus === "repeat" || repeatLocked
+                                ? "Repeat requested · Question locked"
+                                : reactionStatus === "greeting"
+                                  ? "Greeting → First question"
+                                  : reactionStatus === "candidate_question"
+                                    ? "Answering candidate question"
+                                    : reactionStatus === "appreciated"
+                                      ? "Good answer"
+                                      : reactionStatus === "corrected"
+                                        ? "Clarified"
+                                        : "Follow-up probe"}
                             </span>
                           )}
                         </div>
@@ -1874,6 +2068,36 @@ export default function MockMeetingsPage() {
                           {displayedMainQuestion ||
                             "Waiting for question stream..."}
                         </p>
+
+                        {editingCustomQ && (
+                          <form
+                            onSubmit={handleSaveCustomQuestion}
+                            className="flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface-0 p-2"
+                          >
+                            <input
+                              type="text"
+                              value={customQDraft}
+                              onChange={(e) => setCustomQDraft(e.target.value)}
+                              placeholder="Type the question you actually asked..."
+                              className="input-field h-8 flex-1 text-xs"
+                              autoFocus
+                            />
+                            <button
+                              type="submit"
+                              disabled={!customQDraft.trim()}
+                              className="btn-primary h-8 px-2.5 text-xs"
+                            >
+                              Save Q
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCustomQ(false)}
+                              className="btn-secondary h-8 px-2.5 text-xs"
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
@@ -1888,6 +2112,37 @@ export default function MockMeetingsPage() {
                               <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                             )}
                             {copied ? "Copied" : "Copy"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!displayedMainQuestion || isInitialGreeting}
+                            onClick={handleToggleLikeQuestion}
+                            className={`btn-secondary h-8 px-2.5 text-xs ${
+                              likedQuestions.includes(displayedMainQuestion)
+                                ? "border-[var(--positive-border)] bg-[var(--positive-muted)] text-[var(--positive)]"
+                                : ""
+                            }`}
+                            title="Save this question style to your Interviewer Playbook for future interviews"
+                          >
+                            <ThumbsUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            {likedQuestions.includes(displayedMainQuestion)
+                              ? "Saved Q"
+                              : "Good Q"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!displayedMainQuestion}
+                            onClick={() => {
+                              setCustomQDraft(displayedMainQuestion);
+                              setEditingCustomQ((v) => !v);
+                            }}
+                            className="btn-secondary h-8 px-2.5 text-xs"
+                            title="Edit if you asked a custom question instead"
+                          >
+                            <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            Custom Q
                           </button>
 
                           <button

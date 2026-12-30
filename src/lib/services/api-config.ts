@@ -38,12 +38,12 @@ function getEnvKeyForProvider(provider: string): string | null {
   }
 }
 
-export async function resolveAICredential(
+export async function resolveAICredentialCandidates(
   supabase: SupabaseClient,
   userId: string,
   preferredProvider?: AIProviderId | null,
   preferredModel?: string | null
-): Promise<ResolvedAICredential> {
+): Promise<ResolvedAICredential[]> {
   const { data: configs } = await supabase
     .from("api_configurations")
     .select("*")
@@ -51,46 +51,85 @@ export async function resolveAICredential(
     .eq("category", "ai")
     .eq("is_active", true);
 
-  const list = configs ?? [];
-  const chosen =
-    (preferredProvider ? list.find((c) => c.provider === preferredProvider) : undefined) ??
-    list.find((c) => c.last_test_status === "connected") ??
-    list[0];
+  const list = (configs ?? []).filter((c) => Boolean(c.encrypted_api_key));
+  const orderedRows: typeof list = [];
+  const seenProviders = new Set<string>();
 
-  if (chosen?.encrypted_api_key) {
-    return {
-      provider: chosen.provider as AIProviderId,
-      apiKey: decryptSecret(chosen.encrypted_api_key),
-      model:
-        preferredModel ||
-        chosen.default_model ||
-        defaultModelForProvider(chosen.provider as AIProviderId),
-      baseUrl: chosen.base_url ?? null,
-      source: "user_db",
-    };
+  const pushRow = (row: (typeof list)[number] | undefined) => {
+    if (!row || seenProviders.has(row.provider)) return;
+    seenProviders.add(row.provider);
+    orderedRows.push(row);
+  };
+
+  if (preferredProvider) {
+    pushRow(list.find((c) => c.provider === preferredProvider));
+  }
+  for (const row of list.filter((c) => c.last_test_status === "connected")) {
+    pushRow(row);
+  }
+  for (const row of list) {
+    pushRow(row);
   }
 
-  // Fallback to optional server environment keys for personal deployments
-  const candidateProviders: AIProviderId[] = preferredProvider
-    ? [preferredProvider]
+  const results: ResolvedAICredential[] = orderedRows.map((row) => ({
+    provider: row.provider as AIProviderId,
+    apiKey: decryptSecret(row.encrypted_api_key),
+    model:
+      (row.provider === preferredProvider ? preferredModel : null) ||
+      row.default_model ||
+      defaultModelForProvider(row.provider as AIProviderId),
+    baseUrl: row.base_url ?? null,
+    source: "user_db",
+  }));
+
+  const envOrder: AIProviderId[] = preferredProvider
+    ? [
+        preferredProvider,
+        ...(["openai", "gemini", "nvidia", "anthropic"] as AIProviderId[]).filter(
+          (p) => p !== preferredProvider
+        ),
+      ]
     : ["openai", "gemini", "nvidia", "anthropic"];
 
-  for (const prov of candidateProviders) {
+  for (const prov of envOrder) {
+    if (seenProviders.has(prov)) continue;
     const envKey = getEnvKeyForProvider(prov);
     if (envKey) {
-      return {
+      seenProviders.add(prov);
+      results.push({
         provider: prov,
         apiKey: envKey,
-        model: preferredModel || defaultModelForProvider(prov),
+        model:
+          (prov === preferredProvider ? preferredModel : null) ||
+          defaultModelForProvider(prov),
         baseUrl: null,
         source: "server_env",
-      };
+      });
     }
   }
 
-  throw new Error(
-    "No active AI API key is configured. Please add and test an AI provider key in API Settings."
+  if (results.length === 0) {
+    throw new Error(
+      "No active AI API key is configured. Please add and test an AI provider key in API Settings."
+    );
+  }
+
+  return results;
+}
+
+export async function resolveAICredential(
+  supabase: SupabaseClient,
+  userId: string,
+  preferredProvider?: AIProviderId | null,
+  preferredModel?: string | null
+): Promise<ResolvedAICredential> {
+  const candidates = await resolveAICredentialCandidates(
+    supabase,
+    userId,
+    preferredProvider,
+    preferredModel
   );
+  return candidates[0];
 }
 
 export async function resolveEmbeddingCredential(

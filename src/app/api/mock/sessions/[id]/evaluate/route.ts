@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { completeWithFailover } from "@/lib/ai/failover";
 import {
   buildCompactLiveProfileBlock,
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedMockSession,
   getCachedProfile,
 } from "@/lib/live/context-cache";
@@ -28,11 +28,11 @@ export async function POST(
   }
 
   let session;
-  let credential;
+  let candidates;
   try {
-    [session, credential] = await Promise.all([
+    [session, candidates] = await Promise.all([
       getCachedMockSession(supabase, user.id, sessionId),
-      getCachedAICredential(supabase, user.id),
+      getCachedAICredentialCandidates(supabase, user.id),
     ]);
   } catch (err) {
     return NextResponse.json(
@@ -101,11 +101,9 @@ Return ONLY valid JSON (no markdown fences) with this exact structure:
   "summary": "<clear 2-3 sentence hiring summary in easy, plain English>"
 }`;
 
-  const adapter = getAIAdapter(credential.provider);
-  const { text } = await adapter.complete({
-    apiKey: credential.apiKey,
-    model: credential.model,
-    baseUrl: credential.baseUrl,
+  const { text } = await completeWithFailover({
+    candidates,
+    userId: user.id,
     messages: [
       {
         role: "system",

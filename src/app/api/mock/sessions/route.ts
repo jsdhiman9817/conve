@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { completeWithFailover } from "@/lib/ai/failover";
 import {
   formatClassifiedKnowledge,
   formatProfileSummaryBlock,
   retrieveProfileContext,
 } from "@/lib/knowledge/retriever";
 import {
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedProfile,
   setCachedMockSession,
   warmProfileLiveContext,
@@ -109,13 +109,13 @@ export async function POST(request: Request) {
   } = parsed.data;
 
   let profile: AIProfile | null;
-  let credential;
+  let candidates;
   let contextItems;
 
   try {
-    [profile, credential, contextItems] = await Promise.all([
+    [profile, candidates, contextItems] = await Promise.all([
       getCachedProfile(supabase, user.id, profileId),
-      getCachedAICredential(supabase, user.id, provider, model),
+      getCachedAICredentialCandidates(supabase, user.id, provider, model),
       retrieveProfileContext(
         supabase,
         user.id,
@@ -162,35 +162,17 @@ export async function POST(request: Request) {
     ENGLISH_LEVEL_OPTIONS.find((e) => e.id === englishLevel) ??
     ENGLISH_LEVEL_OPTIONS[0];
 
-  const adapter = getAIAdapter(credential.provider);
-
-  const systemPrompt =
-    interviewMode === "host_interviewer"
-      ? `You are an AI Interview Copilot helping a real interviewer${resolvedCompany ? ` at ${resolvedCompany}` : ""} conduct a ${durationMinutes}-minute structured interview.
-
-CRITICAL APPLIED ROLE (HIGHEST PRIORITY):
-- The candidate is interviewing strictly for the role of: "${counterpartRole}".
-${roleDescription ? `- Role Description & Expectations: ${roleDescription}` : ""}
-${focusTopics ? `- Key Topics / Skills to Evaluate: ${focusTopics}` : ""}
-${personalFocus ? `- Personal & Mindset Areas to Explore Early (e.g. college, current work, mindset): ${personalFocus}` : ""}
-
-PHASE 1 — OPENING (INTRO & PERSONAL FIT):
-${candidateName.trim() ? `- Candidate Name: ${candidateName.trim()}. Give a warm greeting using their first name + ask a natural introductory question (background, college/current work, why ${counterpartRole}).` : `- Candidate Name was NOT provided. Give a warm, welcoming greeting together with a natural "Tell me about yourself..." question covering their background and what sparked their interest in ${counterpartRole}${resolvedCompany ? ` at ${resolvedCompany}` : ""}.`}
-- English Level: ${engMeta.label} — ${engMeta.promptHint}
-- Style: ${styleMeta.label} — ${styleMeta.promptHint}
-
-Write ONLY the exact natural spoken greeting + first opening question together (2 short sentences max) that the human interviewer can say right now. NO speaker labels.
-
-ORGANIZATION CONTEXT (${resolvedCompany || "Company"}):
-${formatProfileSummaryBlock(profile as AIProfile)}
-
-KNOWLEDGE CONTEXT:
-${formatClassifiedKnowledge(contextItems)}`
-      : `You are acting as a real, friendly ${counterpartRole}${resolvedCompany ? ` at ${resolvedCompany}` : ""} having a natural conversation with the user.
+  let openingQuestion = "";
+  if (interviewMode === "host_interviewer") {
+    const firstName = candidateName.trim().split(/\s+/)[0];
+    openingQuestion = firstName
+      ? `Hi ${firstName}, thanks for joining today! How are you doing?`
+      : "Hi, thanks for joining today! How are you doing?";
+  } else {
+    const systemPrompt = `You are acting as a real, friendly ${counterpartRole}${resolvedCompany ? ` at ${resolvedCompany}` : ""} having a natural conversation with the user.
 Style: ${styleMeta.label} — ${styleMeta.promptHint}
 English Level: ${engMeta.label} — ${engMeta.promptHint}
-Start with a warm, realistic greeting together with ONE clear opening question directly tailored to their profile and interview brief.
-Keep it concise (2 sentences max) so it reads naturally on screen and sounds human spoken aloud.
+Start with a warm greeting together with ONE short opening question (1-2 lines max) tailored to their profile and interview brief.
 
 CONTEXT ABOUT THE USER'S PROFILE:
 ${formatProfileSummaryBlock(profile as AIProfile)}
@@ -201,25 +183,23 @@ ${formatClassifiedKnowledge(contextItems)}
 INTERVIEWER BRIEF & DETAILS:
 ${composedNotes || "Standard realistic conversation."}`;
 
-  const { text: openingQuestion } = await adapter.complete({
-    apiKey: credential.apiKey,
-    model: credential.model,
-    baseUrl: credential.baseUrl,
-    messages: [
-      { role: "system", content: systemPrompt },
-      {
-        role: "user",
-        content:
-          interviewMode === "host_interviewer"
-            ? "Generate the single best opening question for me to ask the candidate right now."
-            : "Begin the interview now with your opening greeting and first question.",
-      },
-    ],
-    temperature: 0.6,
-    maxTokens: 220,
-    lowLatency: true,
-    timeoutMs: 12_000,
-  });
+    const completion = await completeWithFailover({
+      candidates,
+      userId: user.id,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: "Begin the interview now with your opening greeting and first question.",
+        },
+      ],
+      temperature: 0.55,
+      maxTokens: 140,
+      lowLatency: true,
+      timeoutMs: 10_000,
+    });
+    openingQuestion = completion.text;
+  }
 
   const { data: session, error: sessionErr } = await supabase
     .from("mock_sessions")

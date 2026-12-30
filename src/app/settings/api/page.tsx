@@ -404,9 +404,25 @@ export default function ApiSettingsPage() {
 
           {/* Saved AI Providers */}
           <div className="border-t border-border-subtle pt-4 space-y-2.5">
-            <h3 className="text-xs font-medium text-[var(--text-secondary)]">
-              Saved AI connections ({savedAiConfigs.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-medium text-[var(--text-secondary)]">
+                Saved AI connections ({savedAiConfigs.length})
+              </h3>
+              {savedAiConfigs.filter((c) => c.is_active).length >= 2 ? (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--positive-border)] bg-[var(--positive-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--positive)]">
+                  Automatic Failover Ready (
+                  {savedAiConfigs
+                    .filter((c) => c.is_active)
+                    .map((c) => getProviderDisplayName("ai", c.provider))
+                    .join(" → ")}
+                  )
+                </span>
+              ) : savedAiConfigs.filter((c) => c.is_active).length === 1 ? (
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Tip: Add a 2nd key (NVIDIA / Gemini free) for 0s automatic failover
+                </span>
+              ) : null}
+            </div>
             {savedAiConfigs.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">
                 No AI provider connected yet.

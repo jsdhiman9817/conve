@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getAIAdapter } from "@/lib/ai/registry";
+import { streamWithFailover } from "@/lib/ai/failover";
 import {
   buildCommunicationStyleRules,
   formatClassifiedKnowledge,
@@ -8,7 +8,7 @@ import {
   TRUTHFULNESS_CORE_DIRECTIVE,
 } from "@/lib/knowledge/retriever";
 import {
-  getCachedAICredential,
+  getCachedAICredentialCandidates,
   getCachedProfile,
 } from "@/lib/live/context-cache";
 import { checkRateLimit } from "@/lib/security/rate-limit";
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
 
   let profile: AIProfile | null;
   let conversation: { id: string; title: string } | null;
-  let credential;
+  let candidates;
   let historyRows: Array<{ role: string; content: string }> | null;
 
   try {
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
         .eq("profile_id", profileId)
         .eq("user_id", user.id)
         .maybeSingle(),
-      getCachedAICredential(
+      getCachedAICredentialCandidates(
         supabase,
         user.id,
         provider as AIProviderId | undefined,
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
     ]);
     profile = profRes;
     conversation = convRes.data;
-    credential = credRes;
+    candidates = credRes;
     historyRows = histRes.data;
   } catch (err) {
     return new Response(
@@ -174,7 +174,6 @@ export async function POST(request: Request) {
     { role: "user" as const, content: userContentToStore },
   ];
 
-  const adapter = getAIAdapter(credential.provider);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -189,10 +188,9 @@ export async function POST(request: Request) {
       let fullText = "";
 
       try {
-        for await (const chunk of adapter.streamChat({
-          apiKey: credential.apiKey,
-          model: credential.model,
-          baseUrl: credential.baseUrl,
+        for await (const chunk of streamWithFailover({
+          candidates,
+          userId: user.id,
           messages: aiMessages,
           temperature: 0.45,
           maxTokens: 1400,
