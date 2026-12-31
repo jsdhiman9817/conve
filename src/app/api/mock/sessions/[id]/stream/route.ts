@@ -13,6 +13,7 @@ import {
   retrieveFastLiveKnowledge,
 } from "@/lib/live/context-cache";
 import {
+  analyzeBriefInstructions,
   buildAdaptivePlaybookDirective,
   buildGreetingToIntroReply,
   ENGLISH_LEVEL_OPTIONS,
@@ -30,7 +31,7 @@ const streamMockSchema = z.object({
   stage: z.enum(["instant_draft", "finalize"]).default("finalize"),
   isPartial: z.boolean().default(false),
   currentQuestion: z.string().max(1500).optional().default(""),
-  previousQuestions: z.array(z.string().max(500)).max(12).optional().default([]),
+  previousQuestions: z.array(z.string().max(500)).max(24).optional().default([]),
   likedQuestions: z.array(z.string().max(400)).max(8).optional().default([]),
   skippedQuestions: z.array(z.string().max(400)).max(8).optional().default([]),
   hasAskedInterviewQuestion: z.boolean().optional().default(true),
@@ -193,6 +194,8 @@ export async function POST(
     (f) => !f.title.toLowerCase().includes("interviewer playbook")
   );
 
+  const briefAnalysis = analyzeBriefInstructions(brief.extraNotes, previousQuestions);
+
   const adaptivePlaybookBlock = buildAdaptivePlaybookDirective({
     playbookText: playbookFact?.content,
     likedQuestions,
@@ -241,7 +244,10 @@ ${hinglishEnabled ? "- HINGLISH SUPPORT: If the speaker used Hindi or Hinglish, 
     ? isInstantDraft
       ? [
           `Real-Time AI Interview Copilot assisting interviewer${brief.targetCompany ? ` at ${brief.targetCompany}` : ""} for role "${session.counterpart_role}".`,
-          `STAGE A PREVIEW (${activePhase.label}): First check if the speaker is asking to repeat/clarify the current question (keep exact same question!) or returning a greeting (output Q1 intro!). Otherwise output 1 short sentence (max 25 words, ${engMeta.label}) probing what they are saying right now. NEVER praise or write 4+ lines. No Status/Note lines.`,
+          `STAGE A PREVIEW (${activePhase.label}): First check if the speaker is asking to repeat/clarify the current question (keep exact same question!) or returning a greeting (output Q1 intro!). Otherwise output 1 short sentence (max 25 words, ${engMeta.label}) probing what they are saying right now or transitioning to the next priority brief question. NEVER praise or write 4+ lines. No Status/Note lines.`,
+          briefAnalysis.remainingQuestions[0]
+            ? `NEXT PRIORITY BRIEF QUESTION: "${briefAnalysis.remainingQuestions[0]}"`
+            : "",
           `CURRENT QUESTION ON SCREEN: "${currentQuestion || "Opening greeting"}"`,
           `ORG CONTEXT:\n${buildCompactLiveProfileBlock(profile)}`,
         ]
@@ -257,6 +263,7 @@ ${brief.roleDescription ? `- Role Description & Expectations: ${brief.roleDescri
 ${brief.personalFocus ? `- Personal & Mindset Background to Explore Early: ${brief.personalFocus}` : ""}
 ${brief.focusTopics ? `- Must-Cover Topics / Skills: ${brief.focusTopics}` : ""}
 ${brief.candidateName ? `- Candidate Name: ${brief.candidateName}` : ""}`,
+          briefAnalysis.promptBlock,
           `INTERVIEW PHASE & TIMING:
 - Phase: ${activePhase.label} — ${activePhase.guidance}
 ${!hasAskedInterviewQuestion ? "- MANDATORY STEP 1 INTRO RULE: Opening Question #1 MUST be Personal Introduction (never skip straight to technical/role questions). Answer 'how are you' briefly first if the candidate asked it." : ""}

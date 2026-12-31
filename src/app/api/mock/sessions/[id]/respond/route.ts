@@ -13,6 +13,7 @@ import {
   getCachedProfile,
 } from "@/lib/live/context-cache";
 import {
+  analyzeBriefInstructions,
   condenseInterviewerReaction,
   parseInterviewerBrief,
 } from "@/lib/mock/interviewer";
@@ -110,13 +111,17 @@ export async function POST(
   const isHostMode = brief.interviewMode === "host_interviewer";
 
   if (parsed.data.mode === "skip") {
+    const askedTexts = turns
+      .filter((t) => t.speaker === "partner")
+      .map((t) => t.content);
+    const briefAnalysis = analyzeBriefInstructions(brief.extraNotes, askedTexts);
+
     const skipSystemPrompt = isHostMode
       ? `You are an AI Interview Copilot assisting the human interviewer${brief.targetCompany ? ` from ${brief.targetCompany}` : ""}.
 The candidate${brief.candidateName ? ` (${brief.candidateName})` : ""} is applying for: ${session.counterpart_role}.
 Generate ONE crisp, unasked question (1–2 short lines max) ready for the human interviewer to ask right now. No praise or prefixes.
 
-INTERVIEW BRIEF:
-${session.scenario_notes || "Standard interview."}
+${briefAnalysis.promptBlock || `INTERVIEW BRIEF:\n${session.scenario_notes || "Standard interview."}`}
 
 ORGANIZATION CONTEXT:
 ${formatProfileSummaryBlock(profile as AIProfile)}

@@ -147,7 +147,14 @@ export function composeInterviewerBrief(input: {
   if (styleMeta) lines.push(`Style: ${styleMeta.label}`);
   const engMeta = ENGLISH_LEVEL_OPTIONS.find((e) => e.id === eng);
   if (engMeta) lines.push(`English: ${engMeta.label}`);
-  if (details) lines.push(`Details: ${details}`);
+  if (details) {
+    const cleanDetails = details.replace(/\r\n/g, "\n").trim();
+    const detailLines = cleanDetails.split("\n");
+    lines.push(`Details: ${detailLines[0] ?? ""}`);
+    for (const extraLine of detailLines.slice(1)) {
+      lines.push(extraLine);
+    }
+  }
 
   return lines.join("\n");
 }
@@ -192,11 +199,16 @@ export function parseInterviewerBrief(rawNotes: string): {
   let englishLevel: EnglishLevelId = "easy";
   let durationMinutes = 15;
   let allowHinglish = true;
+  let inDetailsSection = false;
   const extraLines: string[] = [];
 
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed) continue;
+    if (inDetailsSection) {
+      extraLines.push(trimmed);
+      continue;
+    }
     if (trimmed.startsWith("Mode:")) {
       const val = trimmed.slice("Mode:".length).trim().toLowerCase();
       interviewMode = val.includes("host")
@@ -214,7 +226,7 @@ export function parseInterviewerBrief(rawNotes: string): {
       focusTopics = trimmed.slice("Focus Topics:".length).trim();
     } else if (trimmed.startsWith("Duration:")) {
       const num = parseInt(trimmed.slice("Duration:".length).trim(), 10);
-      if (Number.isFinite(num) && num >= 3 && num <= 120) {
+      if (Number.isFinite(num) && num >= 1 && num <= 240) {
         durationMinutes = num;
       }
     } else if (trimmed.startsWith("Hinglish:")) {
@@ -227,7 +239,9 @@ export function parseInterviewerBrief(rawNotes: string): {
       else if (val.includes("exec")) englishLevel = "executive";
       else englishLevel = "natural";
     } else if (trimmed.startsWith("Details:")) {
-      extraLines.push(trimmed.slice("Details:".length).trim());
+      inDetailsSection = true;
+      const firstDetail = trimmed.slice("Details:".length).trim();
+      if (firstDetail) extraLines.push(firstDetail);
     } else {
       extraLines.push(trimmed);
     }
@@ -244,7 +258,129 @@ export function parseInterviewerBrief(rawNotes: string): {
     englishLevel,
     durationMinutes,
     allowHinglish,
-    extraNotes: extraLines.join(" ").trim(),
+    extraNotes: extraLines.join("\n").trim(),
+  };
+}
+
+export interface BriefAnalysisResult {
+  hasInstructions: boolean;
+  preferredQuestions: string[];
+  remainingQuestions: string[];
+  coveredQuestions: string[];
+  promptBlock: string;
+}
+
+const BRIEF_QUESTION_CUE_RE =
+  /(?:\?$|^(?:q\d*|question\s*\d*|ask|check|probe|follow[- ]?up)\s*[:.)-]|\b(?:ask\s+about|check\s+if|confirm\s+whether|what|how|why|when|where|which|tell\s+me|explain|describe)\b)/i;
+
+const BRIEF_NON_QUESTION_HEADER_RE =
+  /^(?:questions?\s*(?:to\s+ask)?|must[- ]?ask|facts?|answers?|details?|notes?|rules?|instructions?|benefits?|perks?|stipend|timing)\s*:?\s*$/i;
+
+/**
+ * Extracts priority questions & reference facts from Additional Brief Instructions
+ * and tracks which brief questions have already been covered in the session.
+ */
+export function analyzeBriefInstructions(
+  extraNotes: string,
+  askedQuestions: string[] = []
+): BriefAnalysisResult {
+  const cleanNotes = (extraNotes || "").trim();
+  if (!cleanNotes) {
+    return {
+      hasInstructions: false,
+      preferredQuestions: [],
+      remainingQuestions: [],
+      coveredQuestions: [],
+      promptBlock: "",
+    };
+  }
+
+  const rawLines = cleanNotes
+    .split(/\r?\n|(?<=[?])\s+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const preferredQuestions: string[] = [];
+  let inExplicitQuestionsSection = false;
+
+  for (const rawLine of rawLines) {
+    if (BRIEF_NON_QUESTION_HEADER_RE.test(rawLine)) {
+      inExplicitQuestionsSection = /question|ask/i.test(rawLine);
+      continue;
+    }
+
+    const stripped = rawLine
+      .replace(/^(?:[-*•]+|\d+[.)]|q\d+\s*[:.)-]?|question\s*[:.-]?)\s*/i, "")
+      .trim();
+    if (!stripped || stripped.length < 6) continue;
+
+    const hasQuestionCue =
+      BRIEF_QUESTION_CUE_RE.test(stripped) ||
+      (inExplicitQuestionsSection &&
+        !/^(?:stipend|salary|pay|hours|timing|fact|answer|note)\s*:/i.test(stripped));
+
+    if (hasQuestionCue) {
+      preferredQuestions.push(stripped);
+    }
+  }
+
+  const uniquePreferred = Array.from(new Set(preferredQuestions));
+  const askedTokensList = askedQuestions.map((q) => getEchoCoreTokens(q));
+
+  const coveredQuestions: string[] = [];
+  const remainingQuestions: string[] = [];
+
+  for (const pq of uniquePreferred) {
+    const pqTokens = getEchoCoreTokens(pq);
+    const isCovered =
+      pqTokens.length > 0 &&
+      askedTokensList.some((askedToks) => {
+        if (askedToks.length === 0) return false;
+        let overlap = 0;
+        for (const t of pqTokens) {
+          if (askedToks.some((a) => tokensLooselyMatch(t, a))) overlap += 1;
+        }
+        return overlap / pqTokens.length >= 0.55;
+      });
+
+    if (isCovered) {
+      coveredQuestions.push(pq);
+    } else {
+      remainingQuestions.push(pq);
+    }
+  }
+
+  const sections: string[] = [
+    `ADDITIONAL BRIEF INSTRUCTIONS & REFERENCE FACTS (HIGHEST PRIORITY):\n${cleanNotes}`,
+  ];
+
+  if (remainingQuestions.length > 0) {
+    sections.push(
+      `PRIORITY BRIEF QUESTIONS NOT ASKED YET (ASK THESE NEXT):\n${remainingQuestions
+        .slice(0, 8)
+        .map((q, idx) => `${idx + 1}. ${q}`)
+        .join("\n")}`
+    );
+  } else if (uniquePreferred.length > 0) {
+    sections.push(
+      `BRIEF QUESTIONS STATUS: All ${uniquePreferred.length} custom brief questions have been covered. Continue probing or transition toward remaining skills / Candidate Q&A smoothly.`
+    );
+  }
+
+  sections.push(
+    `BRIEF FLOW & COUNTER-QUESTION RULES:
+- PRIORITIZE BRIEF QUESTIONS: After personal intro, prefer asking the PRIORITY BRIEF QUESTIONS NOT ASKED YET above in natural, clear 1-3 line wording.
+- SMART CROSS-QUESTIONS WITHOUT BREAKING FLOW: If the candidate mentions a concrete claim, edge case, or point worth testing like a real interviewer, ask 1 crisp follow-up probe, then seamlessly continue to the NEXT uncovered brief question.
+- CLEAN CONTINUATION: If no cross-question is needed and the candidate did not ask a question back, advance straight to the next uncovered brief question.
+- CANDIDATE QUESTIONS: If the candidate asks a question back, answer accurately using the facts provided in ADDITIONAL BRIEF INSTRUCTIONS above (plus verified Org facts); never invent details not present.`
+  );
+
+  return {
+    hasInstructions: true,
+    preferredQuestions: uniquePreferred,
+    remainingQuestions,
+    coveredQuestions,
+    promptBlock: sections.join("\n\n"),
   };
 }
 

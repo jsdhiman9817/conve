@@ -36,9 +36,9 @@ const createMockSchema = z.object({
     .enum(["realistic", "supportive", "challenging", "rapid_fire"])
     .optional(),
   englishLevel: z.enum(["easy", "natural", "executive"]).optional().default("easy"),
-  durationMinutes: z.number().int().min(3).max(120).optional().default(15),
+  durationMinutes: z.number().int().min(1).max(240).optional().default(15),
   allowHinglish: z.boolean().optional().default(true),
-  scenarioNotes: z.string().max(2000).optional(),
+  scenarioNotes: z.string().max(4000).optional(),
   provider: z
     .enum(["openai", "gemini", "anthropic", "nvidia", "openai_compatible"])
     .optional(),

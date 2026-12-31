@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzeBriefInstructions,
   buildAdaptivePlaybookDirective,
   buildGreetingToIntroReply,
   buildInstantInterviewerStarter,
@@ -301,5 +302,41 @@ describe("AI Voice Interviewer helpers", () => {
         [suggested]
       )
     ).toBe(false);
+  });
+
+  it("extracts priority questions & org facts from multi-line Additional Brief Instructions and supports custom durations", () => {
+    const composed = composeInterviewerBrief({
+      interviewMode: "host_interviewer",
+      roleDescription: "Community Lead organizing developer meetups",
+      durationMinutes: 42,
+      customDetails: `Questions to ask:
+1. Have you organized any developer meetup before?
+2. How would you handle two volunteers disagreeing on an event budget?
+Facts:
+Stipend: Rs 5,000/month after 1-month trial.
+Weekly commitment: 8 hours remote.`,
+    });
+
+    const parsed = parseInterviewerBrief(composed);
+    expect(parsed.durationMinutes).toBe(42);
+    expect(parsed.extraNotes).toContain("developer meetup");
+    expect(parsed.extraNotes).toContain("Rs 5,000/month");
+
+    const analysisBefore = analyzeBriefInstructions(parsed.extraNotes, []);
+    expect(analysisBefore.preferredQuestions).toEqual([
+      "Have you organized any developer meetup before?",
+      "How would you handle two volunteers disagreeing on an event budget?",
+    ]);
+    expect(analysisBefore.remainingQuestions).toHaveLength(2);
+    expect(analysisBefore.promptBlock).toContain("PRIORITY BRIEF QUESTIONS NOT ASKED YET");
+    expect(analysisBefore.promptBlock).toContain("Rs 5,000/month");
+
+    const analysisAfterFirst = analyzeBriefInstructions(parsed.extraNotes, [
+      "Tell me if you have organized any developer meetup before.",
+    ]);
+    expect(analysisAfterFirst.coveredQuestions).toHaveLength(1);
+    expect(analysisAfterFirst.remainingQuestions).toEqual([
+      "How would you handle two volunteers disagreeing on an event budget?",
+    ]);
   });
 });

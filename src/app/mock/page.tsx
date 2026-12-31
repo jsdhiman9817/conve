@@ -44,6 +44,7 @@ import {
   shouldStitchWithPreviousUtterance,
 } from "@/lib/live/turn-detector";
 import {
+  analyzeBriefInstructions,
   buildInstantInterviewerStarter,
   computeInterviewerHoldMs,
   computeInterviewPhase,
@@ -121,6 +122,7 @@ export default function MockMeetingsPage() {
   const [companyEditedManually, setCompanyEditedManually] = useState(false);
   const [focusTopics, setFocusTopics] = useState("");
   const [durationMinutes, setDurationMinutes] = useState(15);
+  const [durationInput, setDurationInput] = useState("15");
   const [interviewStyle, setInterviewStyle] =
     useState<InterviewStyleId>("realistic");
   const [englishLevel, setEnglishLevel] = useState<EnglishLevelId>("easy");
@@ -255,6 +257,20 @@ export default function MockMeetingsPage() {
   const candidateTurnsCount = useMemo(
     () => turns.filter((t) => t.speaker === "user").length,
     [turns]
+  );
+
+  const setupBriefAnalysis = useMemo(
+    () => analyzeBriefInstructions(scenarioNotes),
+    [scenarioNotes]
+  );
+
+  const activeBriefAnalysis = useMemo(
+    () =>
+      analyzeBriefInstructions(
+        activeBrief.extraNotes,
+        turns.filter((t) => t.speaker === "partner").map((t) => t.content)
+      ),
+    [activeBrief.extraNotes, turns]
   );
 
   const pacing = useMemo(
@@ -576,7 +592,7 @@ export default function MockMeetingsPage() {
           : currentPartnerTurns.length > 0;
       const currentQ =
         currentPartnerTurns[currentPartnerTurns.length - 1]?.content || "";
-      const previousQs = currentPartnerTurns.slice(-6).map((t) => t.content);
+      const previousQs = currentPartnerTurns.slice(-20).map((t) => t.content);
       const recentExchanges = turnsRef.current.slice(-6).map((t) => ({
         speaker: t.speaker,
         content: t.content,
@@ -1145,7 +1161,7 @@ export default function MockMeetingsPage() {
           focusTopics: focusTopics.trim(),
           interviewStyle,
           englishLevel,
-          durationMinutes,
+          durationMinutes: Math.min(240, Math.max(1, Math.round(durationMinutes || 15))),
           allowHinglish,
           scenarioNotes: scenarioNotes.trim(),
         }),
@@ -1590,19 +1606,57 @@ export default function MockMeetingsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                    Interview time
+                    Interview time (minutes)
                   </label>
-                  <select
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                    className="input-field text-xs"
-                  >
-                    {DURATION_OPTIONS.map((m) => (
-                      <option key={m} value={m}>
-                        {m} minutes
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={durationInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setDurationInput(raw);
+                        const parsed = parseInt(raw, 10);
+                        if (Number.isFinite(parsed) && parsed >= 1) {
+                          setDurationMinutes(Math.min(240, parsed));
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = parseInt(durationInput, 10);
+                        const clamped = Number.isFinite(parsed)
+                          ? Math.min(240, Math.max(1, parsed))
+                          : 15;
+                        setDurationMinutes(clamped);
+                        setDurationInput(String(clamped));
+                      }}
+                      placeholder="15"
+                      className="input-field w-20 text-xs font-mono tabular-nums"
+                      aria-label="Custom interview duration in minutes"
+                    />
+                    <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                      min
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {DURATION_OPTIONS.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setDurationMinutes(m);
+                            setDurationInput(String(m));
+                          }}
+                          className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono tabular-nums transition-colors duration-150 ${
+                            durationMinutes === m
+                              ? "border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent-text)]"
+                              : "border-border-subtle bg-surface-3 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -1701,15 +1755,23 @@ export default function MockMeetingsPage() {
               </label>
 
               <div>
-                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
-                  Additional brief instructions
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-xs text-[var(--text-secondary)]">
+                    Additional brief instructions (priority Qs &amp; facts)
+                  </label>
+                  {setupBriefAnalysis.preferredQuestions.length > 0 && (
+                    <span className="rounded bg-[var(--positive-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--positive)]">
+                      {setupBriefAnalysis.preferredQuestions.length} priority Q
+                      {setupBriefAnalysis.preferredQuestions.length === 1 ? "" : "s"} detected
+                    </span>
+                  )}
+                </div>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={scenarioNotes}
                   onChange={(e) => setScenarioNotes(e.target.value)}
-                  placeholder="Must-check points or key areas not to miss"
-                  className="input-field text-xs"
+                  placeholder={`List priority questions (one per line) + facts for candidate Qs, e.g.:\n1. Have you built a live production project?\n2. How will you manage weekly deadlines?\nFacts: Rs 5k/month stipend after trial, 8 hrs/week remote.`}
+                  className="input-field text-xs leading-relaxed"
                 />
               </div>
 
@@ -2192,6 +2254,20 @@ export default function MockMeetingsPage() {
                           </span>
                         )}
                       </div>
+
+                      {activeBriefAnalysis.preferredQuestions.length > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-0 px-3 py-2 text-xs">
+                          <span className="font-medium text-[var(--positive)]">
+                            Brief Qs: {activeBriefAnalysis.coveredQuestions.length}/
+                            {activeBriefAnalysis.preferredQuestions.length} covered
+                          </span>
+                          <span className="truncate text-[var(--text-secondary)]">
+                            {activeBriefAnalysis.remainingQuestions[0]
+                              ? `Next up: ${activeBriefAnalysis.remainingQuestions[0]}`
+                              : "All brief questions covered"}
+                          </span>
+                        </div>
+                      )}
 
                       <div className="rounded-lg border border-border-strong bg-surface-3 p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
