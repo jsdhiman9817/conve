@@ -198,6 +198,7 @@ export default function MockMeetingsPage() {
   const customQuestionsRef = useRef<string[]>([]);
   const isHostModeRef = useRef(true);
   const displayedQuestionCandidatesRef = useRef<string[]>([]);
+  const previewQuestionRef = useRef("");
   const stageADraftedRef = useRef(false);
   const lastDraftInputRef = useRef("");
   const activeDraftInputRef = useRef("");
@@ -229,6 +230,7 @@ export default function MockMeetingsPage() {
   );
 
   isHostModeRef.current = activeIsHostMode;
+  previewQuestionRef.current = previewQuestion;
   displayedQuestionCandidatesRef.current = [
     questionTurn?.content,
     streamingFinalQuestion,
@@ -604,8 +606,11 @@ export default function MockMeetingsPage() {
           });
           setStreamingFinalQuestion(instantIntro || "");
         } else {
-          setStreamingFinalQuestion("");
-          if (opts.mode !== "easy_english") {
+          // Promote any in-progress Stage A preview smoothly instead of blanking the card while Stage B streams
+          const existingPreview =
+            opts.mode === "next_question" ? previewQuestionRef.current.trim() : "";
+          setStreamingFinalQuestion(existingPreview);
+          if (opts.mode !== "easy_english" && !existingPreview) {
             instantCueTimer = setTimeout(() => {
               if (!firstDeltaReceived && !controller.signal.aborted) {
                 const starter = buildInstantInterviewerStarter({
@@ -799,6 +804,9 @@ export default function MockMeetingsPage() {
       if (event.type === "partial") {
         const cleanPartial = event.text.trim();
         if (!cleanPartial) return;
+        setError((prev) =>
+          prev && /speech|microphone|reconnect/i.test(prev) ? null : prev
+        );
 
         if (finalizeTimerRef.current) {
           clearTimeout(finalizeTimerRef.current);
@@ -881,6 +889,9 @@ export default function MockMeetingsPage() {
       if (event.type === "final") {
         const clean = event.text.trim();
         if (!clean) return;
+        setError((prev) =>
+          prev && /speech|microphone|reconnect/i.test(prev) ? null : prev
+        );
 
         setPartialText("");
         if (draftDebounceRef.current) {
@@ -998,11 +1009,22 @@ export default function MockMeetingsPage() {
     setElapsedMs(0);
 
     try {
+      const handleSttStatus = (
+        status: "connecting" | "connected" | "reconnecting" | "disconnected"
+      ) => {
+        setSttStatus(status);
+        if (status === "connected") {
+          setError((prev) =>
+            prev && /speech|microphone|reconnect/i.test(prev) ? null : prev
+          );
+        }
+      };
+
       let client: SpeechRecognitionClient;
       if (sttProvider === "browser_speech") {
         client = new BrowserSpeechRecognitionClient(inputLanguage, {
           onEvent: handleTranscriptEvent,
-          onStatusChange: setSttStatus,
+          onStatusChange: handleSttStatus,
         });
       } else if (
         sttProvider === "openai_whisper" ||
@@ -1012,7 +1034,7 @@ export default function MockMeetingsPage() {
           inputLanguage,
           {
             onEvent: handleTranscriptEvent,
-            onStatusChange: setSttStatus,
+            onStatusChange: handleSttStatus,
           },
           sttProvider
         );
@@ -1037,7 +1059,7 @@ export default function MockMeetingsPage() {
           inputLanguage,
           {
             onEvent: handleTranscriptEvent,
-            onStatusChange: setSttStatus,
+            onStatusChange: handleSttStatus,
           }
         );
       }

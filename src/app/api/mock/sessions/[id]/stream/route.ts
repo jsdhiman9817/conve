@@ -170,7 +170,8 @@ export async function POST(
 
   const contextRetrievalMs = Date.now() - contextStartMs;
   const primaryCred = candidates[0];
-  const targetModel = isInstantDraft
+  const useFastModel = isInstantDraft || brief.interviewMode === "host_interviewer";
+  const targetModel = useFastModel
     ? selectFastDraftModel(primaryCred.provider, primaryCred.model, primaryCred.baseUrl)
     : primaryCred.model;
   const effectiveEnglish =
@@ -451,8 +452,8 @@ ${mode === "regenerate" ? "- Pick a completely fresh, sharper follow-up angle co
           temperature: isInstantDraft ? 0.2 : 0.35,
           maxTokens: isInstantDraft ? 45 : isHostMode ? 95 : 130,
           lowLatency: true,
-          timeoutMs: isInstantDraft ? 4500 : 8000,
-          isFastDraft: isInstantDraft,
+          timeoutMs: isInstantDraft ? 3500 : 6500,
+          isFastDraft: isInstantDraft || isHostMode,
           signal: request.signal,
           onFailover: (info) => {
             activeProvider = info.toProvider as AIProviderId;

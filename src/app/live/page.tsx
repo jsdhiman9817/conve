@@ -793,7 +793,7 @@ export default function LiveRoomPage() {
                 startedMs,
                 detectedTopic: decision.detectedTopic,
               });
-            }, 110);
+            }, 40);
           } else if (
             decision.stage === "stage_b_refine" &&
             hasMaterialTopicShift(activeDraftInputRef.current, effectivePartialText)
@@ -807,7 +807,7 @@ export default function LiveRoomPage() {
                 startedMs,
                 detectedTopic: decision.detectedTopic,
               });
-            }, 140);
+            }, 60);
           }
         }
         return;
@@ -1058,11 +1058,22 @@ export default function LiveRoomPage() {
       }
 
       // 2. Start Speech Recognition adapter
+      const handleWsSttStatus = (
+        status: "connecting" | "connected" | "reconnecting" | "disconnected"
+      ) => {
+        setWsStatus(status);
+        if (status === "connected") {
+          setError((prev) =>
+            prev && /speech|microphone|reconnect/i.test(prev) ? null : prev
+          );
+        }
+      };
+
       let client: SpeechRecognitionClient;
       if (sttProvider === "browser_speech") {
         client = new BrowserSpeechRecognitionClient(inputLanguage, {
           onEvent: handleTranscriptEvent,
-          onStatusChange: setWsStatus,
+          onStatusChange: handleWsSttStatus,
         });
       } else if (
         sttProvider === "openai_whisper" ||
@@ -1072,7 +1083,7 @@ export default function LiveRoomPage() {
           inputLanguage,
           {
             onEvent: handleTranscriptEvent,
-            onStatusChange: setWsStatus,
+            onStatusChange: handleWsSttStatus,
           },
           sttProvider
         );
@@ -1097,7 +1108,7 @@ export default function LiveRoomPage() {
           inputLanguage,
           {
             onEvent: handleTranscriptEvent,
-            onStatusChange: setWsStatus,
+            onStatusChange: handleWsSttStatus,
           }
         );
       }

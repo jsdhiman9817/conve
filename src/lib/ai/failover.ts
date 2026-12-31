@@ -49,8 +49,10 @@ export async function* streamWithFailover(params: {
         maxTokens: params.maxTokens,
         signal: params.signal,
         lowLatency: params.lowLatency,
-        // Skip slow backoff retries when a backup provider is immediately ready
-        timeoutMs: hasNext ? Math.min(params.timeoutMs ?? 8000, 7000) : params.timeoutMs,
+        // Skip slow backoff retries and tight-cap timeouts when a backup provider is ready
+        timeoutMs: hasNext
+          ? Math.min(params.timeoutMs ?? 8000, params.lowLatency ? 3200 : 6500)
+          : params.timeoutMs,
         maxRetries: hasNext ? 0 : 1,
         onRetry: params.onRetry,
       })) {

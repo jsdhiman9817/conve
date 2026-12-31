@@ -50,8 +50,10 @@ function toGeminiPayload(
       parts: [{ text: m.content }],
     }));
 
-  const isGemini25Flash = Boolean(
-    options?.lowLatency && options?.model?.includes("2.5-flash")
+  const supportsThinkingZero = Boolean(
+    options?.lowLatency &&
+      options?.model &&
+      (options.model.includes("2.5-flash") || options.model.includes("flash-latest"))
   );
 
   return {
@@ -60,7 +62,7 @@ function toGeminiPayload(
     generationConfig: {
       temperature: temperature ?? 0.4,
       maxOutputTokens: maxTokens ?? 1200,
-      ...(isGemini25Flash ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      ...(supportsThinkingZero ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
 }

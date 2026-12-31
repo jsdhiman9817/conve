@@ -231,11 +231,13 @@ interface BrowserSpeechRecognitionInstance {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  onstart: (() => void) | null;
   onresult: ((ev: SpeechRecognitionResultEvent) => void) | null;
   onerror: ((ev: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort?: () => void;
 }
 
 interface SpeechRecognitionResultEvent {
@@ -248,43 +250,69 @@ interface SpeechRecognitionResultEvent {
 
 export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
   private recognition: BrowserSpeechRecognitionInstance | null = null;
+  private speechRecCtor: (new () => BrowserSpeechRecognitionInstance) | null = null;
+  private activeLanguage: string;
   private stopped = false;
   private startedAt = Date.now();
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
-  private consecutiveAborts = 0;
-  private consecutiveRestartFailures = 0;
+  private onlineHandler: (() => void) | null = null;
+  private consecutiveTransientErrors = 0;
 
   constructor(
     private readonly language: string,
     private readonly callbacks: SpeechClientCallbacks
-  ) {}
+  ) {
+    this.activeLanguage = language || "en-US";
+  }
 
-  async start(): Promise<void> {
-    const win = window as unknown as {
-      SpeechRecognition?: new () => BrowserSpeechRecognitionInstance;
-      webkitSpeechRecognition?: new () => BrowserSpeechRecognitionInstance;
-    };
-    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      throw new Error(
-        "Browser Web Speech API is not supported in this browser. Please use Chrome/Edge or configure Deepgram / OpenAI STT in API Settings."
-      );
+  private detachCurrentRecognition() {
+    if (!this.recognition) return;
+    const old = this.recognition;
+    this.recognition = null;
+    old.onstart = null;
+    old.onresult = null;
+    old.onerror = null;
+    old.onend = null;
+    try {
+      if (old.abort) {
+        old.abort();
+      } else {
+        old.stop();
+      }
+    } catch {
+      // Ignore cleanup errors on stale instance
     }
+  }
 
-    this.stopped = false;
-    this.startedAt = Date.now();
-    this.consecutiveAborts = 0;
-    this.consecutiveRestartFailures = 0;
-    this.callbacks.onStatusChange("connecting");
+  private scheduleRestart(delayMs: number) {
+    if (this.stopped) return;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+    }
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (this.stopped || !this.speechRecCtor) return;
+      this.spawnRecognition(false);
+    }, delayMs);
+  }
 
-    const rec = new SpeechRec();
+  private spawnRecognition(isInitialStart: boolean) {
+    if (!this.speechRecCtor || this.stopped) return;
+    this.detachCurrentRecognition();
+
+    const rec = new this.speechRecCtor();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = this.language || "en-US";
+    rec.lang = this.activeLanguage;
+
+    rec.onstart = () => {
+      this.consecutiveTransientErrors = 0;
+      this.callbacks.onStatusChange("connected");
+    };
 
     rec.onresult = (event) => {
-      this.consecutiveAborts = 0;
-      this.consecutiveRestartFailures = 0;
+      this.consecutiveTransientErrors = 0;
+      this.callbacks.onStatusChange("connected");
       let interim = "";
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -300,7 +328,7 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
               speaker: "Speaker",
               confidence,
               startedMs: Date.now() - this.startedAt,
-              sttLatencyMs: 120,
+              sttLatencyMs: 90,
             });
           }
         } else {
@@ -319,45 +347,58 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
     };
 
     rec.onerror = (event) => {
-      if (event.error === "no-speech") {
+      if (this.stopped) return;
+      const errCode = event.error;
+
+      if (errCode === "no-speech") {
+        // Silence between sentences is completely normal
+        this.callbacks.onStatusChange("connected");
         return;
       }
-      if (event.error === "aborted") {
-        this.consecutiveAborts++;
-        if (this.consecutiveAborts >= 3) {
-          this.stopped = true;
-          this.callbacks.onStatusChange("disconnected");
-          this.callbacks.onEvent({
-            type: "error",
-            text: "",
-            error:
-              "Browser speech recognition was repeatedly aborted (mic may be in use by another app or unsupported on this device). Try switching to OpenAI Whisper or Deepgram in Settings.",
-          });
-        }
+
+      if (errCode === "language-not-supported" && this.activeLanguage !== "en-US") {
+        // Automatically fall back to universal en-US without interrupting session
+        this.activeLanguage = "en-US";
+        this.callbacks.onStatusChange("reconnecting");
+        this.scheduleRestart(40);
         return;
       }
-      if (
-        event.error === "not-allowed" ||
-        event.error === "service-not-allowed" ||
-        event.error === "audio-capture"
-      ) {
+
+      if (errCode === "not-allowed" || errCode === "service-not-allowed") {
         this.stopped = true;
+        this.detachCurrentRecognition();
         this.callbacks.onStatusChange("disconnected");
         this.callbacks.onEvent({
           type: "error",
           text: "",
-          error:
-            event.error === "audio-capture"
-              ? "No microphone audio could be captured for browser speech recognition."
-              : "Microphone permission or speech service was denied by the browser.",
+          error: "Microphone permission or speech service was denied by the browser.",
         });
         return;
       }
+
+      // Recover seamlessly from Chrome Web Speech transient drops ("network", "aborted", "audio-capture", etc.)
+      this.consecutiveTransientErrors += 1;
+      if (this.consecutiveTransientErrors <= 10) {
+        this.callbacks.onStatusChange("reconnecting");
+        const delayMs =
+          errCode === "aborted"
+            ? 60
+            : Math.min(900, 140 * this.consecutiveTransientErrors);
+        this.scheduleRestart(delayMs);
+        return;
+      }
+
+      // Even after repeated transient failures, notify gently while keeping recovery ready on network restore
+      this.callbacks.onStatusChange("reconnecting");
       this.callbacks.onEvent({
         type: "error",
         text: "",
-        error: `Speech recognition error: ${event.error}`,
+        error:
+          errCode === "audio-capture"
+            ? "Microphone audio paused briefly — check that no other call app locked the mic."
+            : `Live speech reconnecting (${errCode}) — keep speaking or check internet.`,
       });
+      this.scheduleRestart(1200);
     };
 
     rec.onend = () => {
@@ -365,34 +406,65 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
         this.callbacks.onStatusChange("disconnected");
         return;
       }
-      if (this.restartTimer) {
-        clearTimeout(this.restartTimer);
+      // Fresh instance restart avoids Chrome InvalidStateError after long streams
+      if (!this.restartTimer) {
+        this.scheduleRestart(75);
       }
-      this.restartTimer = setTimeout(() => {
-        this.restartTimer = null;
-        if (this.stopped || !this.recognition) return;
-        try {
-          this.recognition.start();
-          this.consecutiveRestartFailures = 0;
-        } catch {
-          this.consecutiveRestartFailures++;
-          if (this.consecutiveRestartFailures >= 3) {
-            this.stopped = true;
-            this.callbacks.onStatusChange("disconnected");
-            this.callbacks.onEvent({
-              type: "error",
-              text: "",
-              error:
-                "Browser speech recognition stopped unexpectedly and could not restart. Click Stop and Start again, or switch STT provider.",
-            });
-          }
-        }
-      }, 150);
     };
 
     this.recognition = rec;
-    rec.start();
-    this.callbacks.onStatusChange("connected");
+    try {
+      rec.start();
+      if (isInitialStart) {
+        this.callbacks.onStatusChange("connected");
+      }
+    } catch {
+      this.consecutiveTransientErrors += 1;
+      if (this.consecutiveTransientErrors <= 8) {
+        this.callbacks.onStatusChange("reconnecting");
+        this.scheduleRestart(180);
+      } else {
+        this.callbacks.onStatusChange("disconnected");
+        this.callbacks.onEvent({
+          type: "error",
+          text: "",
+          error: "Browser speech recognition paused. Click Stop and Start mic again.",
+        });
+      }
+    }
+  }
+
+  async start(): Promise<void> {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognitionInstance;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognitionInstance;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      throw new Error(
+        "Browser Web Speech API is not supported in this browser. Please use Chrome/Edge or configure Deepgram / OpenAI STT in API Settings."
+      );
+    }
+
+    this.stopped = false;
+    this.startedAt = Date.now();
+    this.consecutiveTransientErrors = 0;
+    this.activeLanguage = this.language || "en-US";
+    this.speechRecCtor = SpeechRec;
+    this.callbacks.onStatusChange("connecting");
+
+    if (typeof window !== "undefined" && !this.onlineHandler) {
+      this.onlineHandler = () => {
+        if (!this.stopped) {
+          this.consecutiveTransientErrors = 0;
+          this.callbacks.onStatusChange("reconnecting");
+          this.scheduleRestart(50);
+        }
+      };
+      window.addEventListener("online", this.onlineHandler);
+    }
+
+    this.spawnRecognition(true);
   }
 
   async stop(): Promise<void> {
@@ -401,14 +473,11 @@ export class BrowserSpeechRecognitionClient implements SpeechRecognitionClient {
       clearTimeout(this.restartTimer);
       this.restartTimer = null;
     }
-    if (this.recognition) {
-      try {
-        this.recognition.stop();
-      } catch {
-        // Ignore stop errors
-      }
-      this.recognition = null;
+    if (typeof window !== "undefined" && this.onlineHandler) {
+      window.removeEventListener("online", this.onlineHandler);
+      this.onlineHandler = null;
     }
+    this.detachCurrentRecognition();
     this.callbacks.onStatusChange("disconnected");
   }
 }
