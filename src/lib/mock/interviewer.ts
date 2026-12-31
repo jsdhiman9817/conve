@@ -531,6 +531,198 @@ export function buildInstantInterviewerStarter(params: {
   return "Got it — forming the next follow-up question based on what you shared...";
 }
 
+const ECHO_FILLER_STOPWORDS = new Set([
+  "a",
+  "an",
+  "the",
+  "to",
+  "of",
+  "in",
+  "on",
+  "for",
+  "and",
+  "or",
+  "is",
+  "are",
+  "am",
+  "was",
+  "were",
+  "do",
+  "does",
+  "did",
+  "be",
+  "been",
+  "with",
+  "at",
+  "as",
+  "by",
+  "from",
+  "this",
+  "that",
+  "it",
+  "so",
+  "ok",
+  "okay",
+  "alright",
+  "right",
+  "now",
+  "please",
+  "just",
+  "basically",
+  "actually",
+  "um",
+  "uh",
+  "well",
+  "yeah",
+  "yes",
+  "no",
+  "hey",
+  "hi",
+  "hello",
+  "sir",
+  "maam",
+  "listen",
+  "like",
+  "can",
+  "could",
+  "would",
+  "will",
+  "should",
+]);
+
+function normalizeEchoText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getEchoCoreTokens(text: string): string[] {
+  return normalizeEchoText(text)
+    .split(" ")
+    .filter((w) => w.length >= 2 && !ECHO_FILLER_STOPWORDS.has(w));
+}
+
+function boundedEditDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function tokensLooselyMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) {
+    return true;
+  }
+  const maxDist = Math.min(a.length, b.length) >= 6 ? 2 : Math.min(a.length, b.length) >= 4 ? 1 : 0;
+  return maxDist > 0 && boundedEditDistance(a, b) <= maxDist;
+}
+
+/**
+ * Detects when the Host Interviewer is speaking/reading the AI-suggested question
+ * aloud to the candidate (even with minor word changes or STT noise) so it is NOT
+ * sent back to the AI as a candidate answer.
+ */
+export function isInterviewerReadingOwnQuestion(
+  spokenText: string,
+  displayedQuestions: Array<string | null | undefined>
+): boolean {
+  const clean = spokenText.trim();
+  if (!clean) return false;
+
+  // Never suppress explicit repeat / clarification requests from the candidate
+  if (
+    /\b(?:repeat|again|pardon|didn'?t\s+(?:hear|catch|get)|can'?t\s+understand|not\s+clear|samajh|dobara|phir\s+se)\b/i.test(
+      clean
+    )
+  ) {
+    return false;
+  }
+
+  const spokenNorm = normalizeEchoText(clean);
+  const spokenWordCount = spokenNorm ? spokenNorm.split(" ").length : 0;
+  if (spokenWordCount < 2) return false;
+
+  // Protect genuine first-person candidate answers echoing 1-2 question words
+  const looksLikeCandidateAnswer =
+    /\b(?:i\s+(?:am|have|worked|built|did|studied|graduated|handled|managed|used|created|think|feel|was)|i'?m\s+(?:from|working|currently|studying|a\s+)|my\s+(?:name|college|university|work|project|team|role|background|experience|strength))\b/i.test(
+      clean
+    );
+  const hasInterviewerFraming =
+    /\b(?:you|your|yourself|tell\s+me|introduce\s+yourself|walk\s+me|explain|describe|could\s+you|can\s+you|would\s+you|how\s+(?:do|did|would)\s+you|what\s+(?:is|was|did|would)\s+you)\b/i.test(
+      clean
+    );
+  if (looksLikeCandidateAnswer && !hasInterviewerFraming) {
+    return false;
+  }
+
+  const spokenTokens = getEchoCoreTokens(clean);
+
+  for (const candidateQ of displayedQuestions) {
+    const qRaw = candidateQ?.trim();
+    if (!qRaw) continue;
+
+    const qNorm = normalizeEchoText(qRaw);
+    if (!qNorm) continue;
+
+    // 1. Direct chunked reading / substring match inside suggested question
+    if (spokenWordCount >= 3 && spokenNorm.length >= 12 && qNorm.includes(spokenNorm)) {
+      return true;
+    }
+
+    if (spokenTokens.length < 3) continue;
+    const qTokens = getEchoCoreTokens(qRaw);
+    if (qTokens.length === 0) continue;
+
+    let matchedCount = 0;
+    for (const sTok of spokenTokens) {
+      if (qTokens.some((qTok) => tokensLooselyMatch(sTok, qTok))) {
+        matchedCount += 1;
+      }
+    }
+
+    const containment = matchedCount / spokenTokens.length;
+    const novelCount = spokenTokens.length - matchedCount;
+
+    if (spokenTokens.length >= 4 && containment >= 0.6 && novelCount <= 3) {
+      return true;
+    }
+    if (
+      spokenTokens.length === 3 &&
+      matchedCount === 3 &&
+      (qNorm.includes(spokenTokens.join(" ")) || qTokens.length <= 5)
+    ) {
+      return true;
+    }
+
+    // 2. Fuzzy paraphrase with bigram anchoring (handles 1-3 words rephrased/dropped)
+    if (spokenTokens.length >= 5 && containment >= 0.55 && novelCount <= 4) {
+      let sharedBigrams = 0;
+      for (let i = 0; i < spokenTokens.length - 1; i++) {
+        const bg = `${spokenTokens[i]} ${spokenTokens[i + 1]}`;
+        if (qNorm.includes(bg)) sharedBigrams += 1;
+      }
+      if (sharedBigrams >= 2) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 export function buildAdaptivePlaybookDirective(params: {
   playbookText?: string;
   likedQuestions?: string[];

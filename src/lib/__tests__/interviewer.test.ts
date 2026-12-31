@@ -9,6 +9,7 @@ import {
   computeInterviewPhase,
   condenseInterviewerReaction,
   getLatestInterviewerQuestion,
+  isInterviewerReadingOwnQuestion,
   isSimpleGreetingReply,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
@@ -255,5 +256,50 @@ describe("AI Voice Interviewer helpers", () => {
     });
     expect(playbook).toContain("PREFERRED QUESTION EXAMPLES");
     expect(playbook).toContain("REJECTED / SKIPPED QUESTIONS");
+  });
+
+  it("recognizes interviewer reading the suggested question aloud (even slightly reworded) without filtering candidate answers or repeat requests", () => {
+    const suggested =
+      "To start, please introduce yourself—tell me about your background, college or work, and why you want the Technical Head role at Ergons.";
+
+    // Exact / near-exact reading aloud
+    expect(
+      isInterviewerReadingOwnQuestion(
+        "Okay to start please introduce yourself tell me about your background college or work and why you want the Technical Head role at Ergons",
+        [suggested]
+      )
+    ).toBe(true);
+
+    // Slight rephrasing + STT noise on company name ("organs" vs "Ergons")
+    expect(
+      isInterviewerReadingOwnQuestion(
+        "Tell me about your background, college and why do you want Technical Head role at organs?",
+        [suggested]
+      )
+    ).toBe(true);
+
+    // Mid-sentence chunked reading
+    expect(
+      isInterviewerReadingOwnQuestion(
+        "please introduce yourself tell me about your background",
+        [suggested]
+      )
+    ).toBe(true);
+
+    // Real candidate answer echoing topic words MUST NOT be suppressed
+    expect(
+      isInterviewerReadingOwnQuestion(
+        "My background is BTech CSE from Chandigarh University and I built an AI community app.",
+        [suggested]
+      )
+    ).toBe(false);
+
+    // Candidate repeat request MUST NOT be suppressed
+    expect(
+      isInterviewerReadingOwnQuestion(
+        "Sorry sir, could you repeat the Technical Head question again?",
+        [suggested]
+      )
+    ).toBe(false);
   });
 });

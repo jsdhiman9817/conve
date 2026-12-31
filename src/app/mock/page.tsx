@@ -51,6 +51,7 @@ import {
   getLatestInterviewerQuestion,
   INTERVIEW_PHASES,
   INTERVIEW_STYLE_OPTIONS,
+  isInterviewerReadingOwnQuestion,
   isSimpleGreetingReply,
   parseInterviewerBrief,
   parseLiveInterviewerOutput,
@@ -164,6 +165,9 @@ export default function MockMeetingsPage() {
   const [skipping, setSkipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failoverBanner, setFailoverBanner] = useState<string | null>(null);
+  const [ignoredQuestionNotice, setIgnoredQuestionNotice] = useState<string | null>(
+    null
+  );
   const [repeatLocked, setRepeatLocked] = useState(false);
   const [likedQuestions, setLikedQuestions] = useState<string[]>([]);
   const [skippedQuestions, setSkippedQuestions] = useState<string[]>([]);
@@ -192,6 +196,8 @@ export default function MockMeetingsPage() {
   const likedQuestionsRef = useRef<string[]>([]);
   const skippedQuestionsRef = useRef<string[]>([]);
   const customQuestionsRef = useRef<string[]>([]);
+  const isHostModeRef = useRef(true);
+  const displayedQuestionCandidatesRef = useRef<string[]>([]);
   const stageADraftedRef = useRef(false);
   const lastDraftInputRef = useRef("");
   const activeDraftInputRef = useRef("");
@@ -221,6 +227,13 @@ export default function MockMeetingsPage() {
     () => getLatestInterviewerQuestion(turns),
     [turns]
   );
+
+  isHostModeRef.current = activeIsHostMode;
+  displayedQuestionCandidatesRef.current = [
+    questionTurn?.content,
+    streamingFinalQuestion,
+    previewQuestion,
+  ].filter((q): q is string => Boolean(q && q.trim()));
 
   const partnerTurnsCount = useMemo(
     () => turns.filter((t) => t.speaker === "partner").length,
@@ -446,6 +459,7 @@ export default function MockMeetingsPage() {
       setStreamPhase("idle");
       setRepeatLocked(false);
       setFailoverBanner(null);
+      setIgnoredQuestionNotice(null);
       setEditingCustomQ(false);
       setCustomQDraft("");
       setLikedQuestions([]);
@@ -547,6 +561,7 @@ export default function MockMeetingsPage() {
 
       activeDraftInputRef.current = clean;
       lastDraftInputRef.current = clean;
+      setIgnoredQuestionNotice(null);
       const isInstantStage = opts.stage === "instant_draft";
 
       const currentPartnerTurns = turnsRef.current.filter(
@@ -801,6 +816,33 @@ export default function MockMeetingsPage() {
 
         setPartialText(cleanPartial);
 
+        if (
+          isHostModeRef.current &&
+          isInterviewerReadingOwnQuestion(
+            effectiveAnswer,
+            displayedQuestionCandidatesRef.current
+          )
+        ) {
+          if (draftDebounceRef.current) {
+            clearTimeout(draftDebounceRef.current);
+            draftDebounceRef.current = null;
+          }
+          if (finalizeTimerRef.current) {
+            clearTimeout(finalizeTimerRef.current);
+            finalizeTimerRef.current = null;
+          }
+          if (stageADraftedRef.current) {
+            aiAbortRef.current?.abort();
+            stageADraftedRef.current = false;
+          }
+          setPreviewQuestion("");
+          setIgnoredQuestionNotice(
+            "Listening to your own question — waiting for candidate's answer..."
+          );
+          return;
+        }
+        setIgnoredQuestionNotice(null);
+
         const decision = evaluateSemanticCheckpoint({
           text: effectiveAnswer,
           isFinal: false,
@@ -813,13 +855,13 @@ export default function MockMeetingsPage() {
           if (decision.stage === "stage_a_instant_draft") {
             stageADraftedRef.current = true;
             if (draftDebounceRef.current) clearTimeout(draftDebounceRef.current);
-            // Ultra-snappy 30ms debounce so live preview begins well under 100ms
+            // Ultra-snappy 20ms debounce so live preview begins well under 100ms
             draftDebounceRef.current = setTimeout(() => {
               void triggerNextQuestionStream(effectiveAnswer, {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 30);
+            }, 20);
           } else if (
             decision.stage === "stage_b_refine" &&
             hasMaterialTopicShift(activeDraftInputRef.current, effectiveAnswer)
@@ -830,7 +872,7 @@ export default function MockMeetingsPage() {
                 stage: "instant_draft",
                 isPartial: true,
               });
-            }, 45);
+            }, 35);
           }
         }
         return;
@@ -864,6 +906,34 @@ export default function MockMeetingsPage() {
         const combinedAnswer = canStitch
           ? mergeStitchedUtterance(prev.text, clean)
           : clean;
+
+        if (
+          isHostModeRef.current &&
+          (isInterviewerReadingOwnQuestion(
+            clean,
+            displayedQuestionCandidatesRef.current
+          ) ||
+            isInterviewerReadingOwnQuestion(
+              combinedAnswer,
+              displayedQuestionCandidatesRef.current
+            ))
+        ) {
+          pendingUtteranceRef.current = null;
+          stageADraftedRef.current = false;
+          aiAbortRef.current?.abort();
+          setLiveBufferText("");
+          setPreviewQuestion("");
+          setStreamPhase((p) =>
+            p === "drafting_preview" || p === "streaming_next" ? "ready" : p
+          );
+          setIgnoredQuestionNotice(
+            `Recognized your own question ("${clean.slice(0, 68)}${
+              clean.length > 68 ? "…" : ""
+            }") — listening for candidate's answer.`
+          );
+          return;
+        }
+        setIgnoredQuestionNotice(null);
 
         pendingUtteranceRef.current = {
           text: combinedAnswer,
@@ -1948,6 +2018,15 @@ export default function MockMeetingsPage() {
                         </div>
                       ))}
 
+                      {ignoredQuestionNotice && (
+                        <div className="rounded-lg border border-border-strong bg-surface-0 px-3 py-2 text-xs text-[var(--text-secondary)]">
+                          <span className="font-medium text-[var(--positive)]">
+                            Interviewer Q recognized:{" "}
+                          </span>
+                          {ignoredQuestionNotice}
+                        </div>
+                      )}
+
                       {liveBufferText && (
                         <div className="rounded-lg border border-border-strong bg-surface-3 p-3 text-xs">
                           <p className="mb-1 text-xs font-medium text-[var(--accent-text)]">
@@ -2257,7 +2336,16 @@ export default function MockMeetingsPage() {
                             Different question
                           </button>
 
-                          {liveBufferText && (
+                          {ignoredQuestionNotice && (
+                        <div className="rounded-lg border border-border-strong bg-surface-0 px-3 py-2 text-xs text-[var(--text-secondary)]">
+                          <span className="font-medium text-[var(--positive)]">
+                            Interviewer Q recognized:{" "}
+                          </span>
+                          {ignoredQuestionNotice}
+                        </div>
+                      )}
+
+                      {liveBufferText && (
                             <button
                               type="button"
                               onClick={() => {
